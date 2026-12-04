@@ -1,14 +1,7 @@
-// Talks to the FastAPI backend (P3's floorplan/api.py, which runs P1 + P2 + P4).
-// The in-browser solver (solver.js) is kept only as an offline demo.
-
 import { solveFloorplan } from "./solver.js";
 import { getBuildableArea } from "./contracts.js";
 import { placeWindows } from "./doorsAndWindows.js";
-
-// Vite proxies /api to http://localhost:8000 (see vite.config.js). Set VITE_API_URL to call another host.
 export const DEFAULT_BACKEND_URL = import.meta.env?.VITE_API_URL || "/api";
-
-// The engine runs several solver calls per request; P3's API stops a hung engine after 60 s.
 const REQUEST_TIMEOUT_MS = 90000;
 const DOOR_WIDTH = 3;
 const MAIN_DOOR_SIDES = ["outside", "exterior"];
@@ -16,9 +9,9 @@ const MAIN_DOOR_SIDES = ["outside", "exterior"];
 export class ApiError extends Error {
   constructor(message, { status, errorCode, details, httpStatus } = {}) {
     super(message);
-    this.status = status; // engine status: infeasible, conflict, invalid, timeout, ...
-    this.errorCode = errorCode; // P3 error_code, e.g. INFEASIBLE_AREA
-    this.details = details || {}; // e.g. details.nearest after an impossible edit
+    this.status = status;
+    this.errorCode = errorCode;
+    this.details = details || {};
     this.httpStatus = httpStatus;
   }
 }
@@ -54,7 +47,7 @@ async function postJson(url, body) {
   try {
     json = JSON.parse(text);
   } catch (e) {
-    // not JSON; handled below
+
   }
   if (!response.ok) {
     throw toApiError(response.status, json, text);
@@ -65,7 +58,7 @@ async function postJson(url, body) {
 function toApiError(httpStatus, json, text) {
   const detail = json?.detail;
   if (detail && typeof detail === "object" && !Array.isArray(detail)) {
-    // P3's error contract: {status, error_code, message, details}
+
     return new ApiError(
       detail.message || detail.error_code || "Request failed",
       {
@@ -77,7 +70,7 @@ function toApiError(httpStatus, json, text) {
     );
   }
   if (Array.isArray(detail)) {
-    // FastAPI 422: the request body did not match the input schema
+
     const lines = detail.map((d) => {
       const where = (d.loc || []).filter((p) => p !== "body").join(".");
       const msg = String(d.msg || "").replace(/^Value error, /, "");
@@ -95,10 +88,6 @@ function toApiError(httpStatus, json, text) {
   });
 }
 
-// --- backend layout -> what Canvas.jsx draws ---------------------------------------------------------
-
-// The engine gives each door as the middle point of the wall it sits on. Canvas wants the door's start
-// point and whether it lies on a vertical or horizontal wall.
 function toCanvasDoor(door, boxes, index) {
   const [a, b] = door.between;
   const isMain = MAIN_DOOR_SIDES.includes(a) || MAIN_DOOR_SIDES.includes(b);
@@ -108,7 +97,7 @@ function toCanvasDoor(door, boxes, index) {
 
   const onVerticalWall = box
     ? Math.abs(door.x - box.x) < EPSILON ||
-      Math.abs(door.x - (box.x + box.w)) < EPSILON
+    Math.abs(door.x - (box.x + box.w)) < EPSILON
     : false;
 
   const half = DOOR_WIDTH / 2;
@@ -137,9 +126,7 @@ function toCanvasLocalLayout(layout, input, index) {
   });
 
   const rooms = (layout.rooms || []).map(shiftPosition);
-
   const hallwaySegments = (layout.hallway_segments || []).map(shiftPosition);
-
   const hallway = layout.hallway
     ? shiftPosition(layout.hallway)
     : hallwaySegments[0] || null;
@@ -148,24 +135,19 @@ function toCanvasLocalLayout(layout, input, index) {
     ...shiftPosition(door),
     ...(door.center
       ? {
-          center: {
-            x: door.center.x + offsetX,
-            y: door.center.y + offsetY,
-          },
-        }
+        center: {
+          x: door.center.x + offsetX,
+          y: door.center.y + offsetY,
+        },
+      }
       : {}),
   }));
 
   const windows = (layout.windows || []).map(shiftPosition);
 
   return {
-    ...layout,
-    id: `layout-${index + 1}`,
-    rooms,
-    hallway_segments: hallwaySegments,
-    hallway,
-    doors,
-    windows,
+    ...layout, id: `layout-${index + 1}`,
+    rooms, hallway_segments: hallwaySegments, hallway, doors, windows,
   };
 }
 
@@ -175,10 +157,11 @@ export function toCanvasLayout(layout, input, index) {
   const boxes = {};
   for (const r of layout.rooms || []) boxes[r.name] = r;
   for (const h of halls) boxes[h.id] = h;
+  const canvasDoors = (layout.doors || []).map((d, i) => toCanvasDoor(d, boxes, i));
   const windows =
     layout.windows && layout.windows.length > 0
       ? layout.windows
-      : placeWindows(layout.rooms || [], buildable, "plot"); // the engine places no windows yet
+      : placeWindows(layout.rooms || [], buildable, "plot", canvasDoors);
 
   return {
     ...layout,
@@ -186,11 +169,9 @@ export function toCanvasLayout(layout, input, index) {
     variantNumber: index + 1,
     archetype: prettyArchetype(layout.archetype),
     hallway_segments: halls,
-    doors: (layout.doors || []).map((d, i) => toCanvasDoor(d, boxes, i)),
-    windows,
-    problems: [],
+    doors: canvasDoors,
+    windows, problems: [],
     messages: layout.messages || [],
-    // the layout exactly as the backend sent it, used as the base of the next edit
     backendLayout: layout,
   };
 }
@@ -221,8 +202,6 @@ function toResult(json, input) {
   };
 }
 
-// --- public calls ------------------------------------------------------------------------------------
-
 export async function requestGenerate(
   inputData,
   useBackend = true,
@@ -249,8 +228,6 @@ export async function requestGenerate(
   return { source: "backend-api", data: toResult(json, inputData) };
 }
 
-// Resize rooms in an existing layout. edits = {room: {width, height}}, lock = rooms that must not move.
-// On success data.input holds the updated input (pins included) to use for the next edit.
 export async function requestEdit(
   inputData,
   layout,

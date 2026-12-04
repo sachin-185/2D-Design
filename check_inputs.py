@@ -1,4 +1,3 @@
-"""Check every test input file. Usage: python check_inputs.py [folder] [schema]"""
 from pathlib import Path
 
 import glob, json, sys

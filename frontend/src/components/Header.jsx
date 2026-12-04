@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { 
-  Compass, 
-  Layers, 
-  Sliders, 
-  Download, 
-  FileText, 
-  Cpu, 
+import {
+  Compass,
+  Layers,
+  Sliders,
+  Download,
+  FileText,
+  Cpu,
   Server,
   BookOpen,
   ChevronDown,
@@ -40,6 +40,9 @@ export default function Header({
   onToggleLabels,
   onDownloadSvg,
   onDownloadJson,
+  onDownloadPdfA4,
+  onDownloadPdfA3,
+  onDownloadDxf,
   onOpenRoomTable,
   useBackend,
   onToggleBackend,
@@ -72,7 +75,7 @@ export default function Header({
               PlanCraft <span className="cad-badge">2D CAD</span>
             </div>
             <div className="cad-subtitle">
-              {unitSystem === 'imperial' 
+              {unitSystem === 'imperial'
                 ? `${totalNetSqft} sq ft · Scale 1:50 · Precision 1 ft grid`
                 : `${totalNetSqm} m² · Scale 1:50 · Precision 0.3m grid`}
             </div>
@@ -210,6 +213,36 @@ export default function Header({
                 }}
               >
                 <Download size={13} /> Export Vector SVG
+              </button>
+              <button
+                type="button"
+                className="cad-dropdown-item"
+                onClick={() => {
+                  onDownloadPdfA4?.();
+                  setIsFileMenuOpen(false);
+                }}
+              >
+                <FileText size={13} /> Export PDF (A4)
+              </button>
+              <button
+                type="button"
+                className="cad-dropdown-item"
+                onClick={() => {
+                  onDownloadPdfA3?.();
+                  setIsFileMenuOpen(false);
+                }}
+              >
+                <FileText size={13} /> Export PDF (A3)
+              </button>
+              <button
+                type="button"
+                className="cad-dropdown-item"
+                onClick={() => {
+                  onDownloadDxf?.();
+                  setIsFileMenuOpen(false);
+                }}
+              >
+                <Layers size={13} /> Export CAD DXF
               </button>
               <button
                 type="button"

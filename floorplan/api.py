@@ -1,11 +1,3 @@
-"""
-floorplan/api.py
-FastAPI web server connecting P5 UI to engine.py (or runner.py fallback).
-Owner: P3 (Input and Glue)
-
-Error contract for P5 (unchanged): every failure is HTTP 400 with body
-    {"detail": {"status", "error_code", "message", "details"}}
-"""
 
 import logging
 
@@ -25,17 +17,11 @@ except ModuleNotFoundError:
 
 log = logging.getLogger("floorplan.api")
 
-# Why each optional teammate module failed to import, shown by /health.
-# A module that exists but has a broken dependency (e.g. ortools missing) is
-# otherwise indistinguishable from a module that is simply not there.
 IMPORT_ERRORS: dict = {}
-
 
 def _note(component: str, exc: Exception) -> None:
     IMPORT_ERRORS.setdefault(component, []).append(f"{type(exc).__name__}: {exc}")
 
-
-# Check if P2/P4 engine is available
 try:
     from floorplan.engine import solve_request, edit_layout
 except ImportError as e:
@@ -46,7 +32,6 @@ except ImportError as e:
         _note("engine", e2)
         solve_request, edit_layout = None, None
 
-# Fallback imports if engine is not present
 try:
     from geometry import solve_layout
 except ImportError as e:
@@ -64,8 +49,6 @@ except ImportError as e:
     validate_all, errors_only = None, None
 
 if validate_all is None:
-    # Last resort: P4's floorplan/validator.py. Its built-in SIZE_TABLE is example values,
-    # so P3's real table is passed in (the same thing engine.py does).
     try:
         try:
             from floorplan.validator import validate as _p4_validate
@@ -81,7 +64,6 @@ if validate_all is None:
     except ImportError as e3:
         _note("checker", e3)
 
-# Only keep errors for components that ended up missing.
 for _name, _loaded in (("engine", solve_request), ("solver", solve_layout), ("checker", validate_all)):
     if _loaded is not None:
         IMPORT_ERRORS.pop(_name, None)
@@ -100,7 +82,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 @app.get("/health", tags=["System"])
 def health():
     return {
@@ -112,12 +93,7 @@ def health():
         "import_errors": IMPORT_ERRORS,
     }
 
-
 def dispatch_generation(payload: FloorPlanInput):
-    """Executes layout generation via engine.py if present, else via runner.py.
-
-    Both paths get the feasibility pre-check and the hard timeout, and never raise.
-    """
     if solve_request is not None:
         return execute_engine_request(payload, solve_request)
 
@@ -128,7 +104,6 @@ def dispatch_generation(payload: FloorPlanInput):
         errors_only_func=errors_only,
     )
 
-
 def _respond(result):
     if isinstance(result, ErrorResponse):
         raise HTTPException(
@@ -136,7 +111,6 @@ def _respond(result):
             detail=result.model_dump(mode="json"),
         )
     return result
-
 
 @app.post(
     "/generate",
@@ -147,7 +121,6 @@ def _respond(result):
 def generate(payload: FloorPlanInput):
     return _respond(dispatch_generation(payload))
 
-
 @app.post(
     "/edit",
     response_model=FloorPlanOutput,
@@ -155,9 +128,7 @@ def generate(payload: FloorPlanInput):
     tags=["Layout Generation"],
 )
 def edit(payload: FloorPlanInput):
-    """Legacy edit: re-solve the same input with its pins. Kept so P5's current calls keep working."""
     return _respond(dispatch_generation(payload))
-
 
 @app.post(
     "/edit-layout",
@@ -166,22 +137,12 @@ def edit(payload: FloorPlanInput):
     tags=["Layout Generation"],
 )
 def edit_layout_endpoint(payload: EditLayoutRequest):
-    """Resize rooms in an existing layout via engine.edit_layout, moving other rooms as little as possible.
-
-    Body: {"input": <FloorPlanInput>, "layout": <one returned layout>,
-           "edits": {"Bedroom": {"width": 14}}, "lock": ["Living"]}
-    Success: one layout plus "input" (the updated input with pins) for the next edit.
-    Failure: 400 with error_code INFEASIBLE and details.nearest = sizes that would work.
-    """
     if edit_layout is None:
         return _respond(ErrorResponse(
             error_code="NO_ENGINE_AVAILABLE",
             message="Editing needs P2's engine.py, which is not loaded (see /health).",
         ))
     return _respond(execute_engine_edit(payload, edit_layout))
-
-
-# --- SVG export (P5's floorplan/render.py) ---------------------------------------------------------
 
 try:
     from floorplan.render import render_layout_to_svg
@@ -191,14 +152,11 @@ except ImportError as e:
 
 DOOR_WIDTH_FT = 3
 
-
 class RenderRequest(BaseModel):
     input: FloorPlanInput
     layout: Layout
 
-
 def _drawing_doors(layout: dict) -> list:
-    """Engine doors give the middle of the wall; render.py wants the door's start and its wall direction."""
     boxes = {r["name"]: r for r in layout["rooms"]}
     boxes.update({h["id"]: h for h in layout.get("hallway_segments", [])})
     doors = []
@@ -216,12 +174,10 @@ def _drawing_doors(layout: dict) -> list:
         })
     return doors
 
-
 @app.post("/render", tags=["Drawing"], response_class=Response,
           responses={200: {"content": {"image/svg+xml": {}}}})
 
 def render_endpoint(payload: RenderRequest):
-    """One layout as an SVG drawing. Body: {"input": <FloorPlanInput>, "layout": <one returned layout>}."""
     if render_layout_to_svg is None:
         return _respond(ErrorResponse(
             error_code="NO_RENDERER_AVAILABLE",
@@ -231,14 +187,11 @@ def render_endpoint(payload: RenderRequest):
     inp = payload.input.model_dump()
     layout = payload.layout.model_dump()
 
-    # Frontend sends plot coordinates.
-    # Renderer expects buildable-area coordinates.
     layout = to_buildable_coordinates(
         layout,
         inp["setbacks"],
     )
 
-    # Convert door representation after coordinate conversion.
     layout["doors"] = _drawing_doors(layout)
 
     svg = render_layout_to_svg(
@@ -249,3 +202,52 @@ def render_endpoint(payload: RenderRequest):
     )
 
     return Response(content=svg, media_type="image/svg+xml")
+
+try:
+    from floorplan.export import export_layout_to_pdf, export_layout_to_dxf
+except ImportError:
+    from export import export_layout_to_pdf, export_layout_to_dxf
+
+class ExportRequest(BaseModel):
+    input: FloorPlanInput
+    layout: Layout
+    page_size: str = "A4"
+    title: str = "PlanCraft 2D Floor Plan"
+
+@app.post("/export/pdf", tags=["Drawing"], response_class=Response,
+          responses={200: {"content": {"application/pdf": {}}}})
+def export_pdf_endpoint(payload: ExportRequest):
+    inp = payload.input.model_dump()
+    layout = to_buildable_coordinates(payload.layout.model_dump(), inp["setbacks"])
+    layout["doors"] = _drawing_doors(layout)
+    pdf_bytes = export_layout_to_pdf(
+        layout,
+        plot=tuple(inp["plot"]),
+        setbacks=inp["setbacks"],
+        entrance=inp["entrance"],
+        page_size=payload.page_size,
+        title=payload.title,
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="plancraft-{payload.page_size.lower()}.pdf"'},
+    )
+
+@app.post("/export/dxf", tags=["Drawing"], response_class=Response,
+          responses={200: {"content": {"application/dxf": {}}}})
+def export_dxf_endpoint(payload: ExportRequest):
+    inp = payload.input.model_dump()
+    layout = to_buildable_coordinates(payload.layout.model_dump(), inp["setbacks"])
+    layout["doors"] = _drawing_doors(layout)
+    dxf_str = export_layout_to_dxf(
+        layout,
+        plot=tuple(inp["plot"]),
+        setbacks=inp["setbacks"],
+        entrance=inp["entrance"],
+    )
+    return Response(
+        content=dxf_str,
+        media_type="application/dxf",
+        headers={"Content-Disposition": 'attachment; filename="plancraft-floorplan.dxf"'},
+    )

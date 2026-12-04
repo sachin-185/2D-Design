@@ -4,7 +4,6 @@ from pathlib import Path
 
 from validate_all import validate_solver_result
 
-
 REGRESSION_DIR = Path(__file__).parent / "regression"
 
 INPUT = {
@@ -25,13 +24,11 @@ INPUT = {
     ],
 }
 
-
 def load_layout(filename):
     file_path = REGRESSION_DIR / filename
 
     with open(file_path, "r") as file:
         return json.load(file)
-
 
 def test_previous_30x24_layout():
     layout = load_layout("previous_30x24_layout.json")
@@ -39,7 +36,6 @@ def test_previous_30x24_layout():
     issues = validate_solver_result(INPUT, layout)
 
     assert issues == [], f"Previous layout failed: {issues}"
-
 
 def test_latest_30x24_layout():
     layout = load_layout("latest_30x24_layout.json")

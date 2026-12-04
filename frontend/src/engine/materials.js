@@ -7,7 +7,7 @@ export const FLOORING_MATERIALS = {
   oak: {
     id: 'oak',
     name: 'Oak Flooring',
-    ratePerSqm: 55, 
+    ratePerSqm: 55,
     color: '#d4a373',
     roughness: 0.4,
     type: 'wood',
@@ -16,7 +16,7 @@ export const FLOORING_MATERIALS = {
   antislip: {
     id: 'antislip',
     name: '300 Anti-slip Tile',
-    ratePerSqm: 24, 
+    ratePerSqm: 24,
     color: '#cbd5e1',
     roughness: 0.8,
     type: 'tile',
@@ -25,7 +25,7 @@ export const FLOORING_MATERIALS = {
   porcelain600: {
     id: 'porcelain600',
     name: '600 Porcelain Tile',
-    ratePerSqm: 32, 
+    ratePerSqm: 32,
     color: '#e2e8f0',
     roughness: 0.3,
     type: 'tile',
@@ -50,7 +50,6 @@ export const FLOORING_MATERIALS = {
     defaultFor: [],
   },
 };
-
 
 export function calculateFlooringEstimate(rooms = [], customRoomFlooring = {}) {
   const breakdown = {};
@@ -115,4 +114,3 @@ export function calculateFlooringEstimate(rooms = [], customRoomFlooring = {}) {
     wastePercentage: 5,
   };
 }
-

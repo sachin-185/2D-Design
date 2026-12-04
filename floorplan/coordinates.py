@@ -1,21 +1,7 @@
 
-"""
-Coordinate conversion utilities for the floorplan engine.
-
-Internal coordinate system:
-    (0, 0) = bottom-left corner of the buildable area.
-
-Public coordinate system:
-    (0, 0) = bottom-left corner of the entire plot.
-
-The solver, engine, and checker continue using buildable coordinates.
-Only the API boundary should use these conversion functions.
-"""
 
 import math
 
-
-# Fields containing objects whose absolute positions must be shifted.
 POSITIONED_LISTS = (
     "rooms",
     "hallway_segments",
@@ -25,9 +11,7 @@ POSITIONED_LISTS = (
 
 SETBACK_SIDES = ("left", "right", "front", "back")
 
-
 def _is_number(value):
-    """Accept finite integers and floats, but reject booleans."""
     if isinstance(value, bool):
         return False
 
@@ -39,33 +23,17 @@ def _is_number(value):
 
     return False
 
-
 def _validate_number(value, label):
-    """Validate a coordinate or setback value."""
     if not _is_number(value):
         raise ValueError(f"{label} must be a finite number. Got {value!r}.")
 
-
 def _normalise_number(value):
-    """Keep whole-number results as integers and preserve fractions."""
     if isinstance(value, float) and value.is_integer():
         return int(value)
 
     return value
 
-
 def plot_origin(setbacks):
-    """
-    Return the buildable area's origin within the plot.
-
-    Returns:
-        (left, front)
-
-    Rules:
-        - Missing setback object means all setbacks are zero.
-        - Missing individual sides default to zero.
-        - Explicitly supplied None values are invalid.
-    """
     if setbacks is None:
         setbacks = {}
 
@@ -87,9 +55,7 @@ def plot_origin(setbacks):
 
     return values["left"], values["front"]
 
-
 def _shift_coordinate(value, offset, direction, label):
-    """Shift one coordinate while preserving integer and fractional values."""
     _validate_number(value, label)
 
     if direction == "to_plot":
@@ -101,20 +67,12 @@ def _shift_coordinate(value, offset, direction, label):
 
     return _normalise_number(result)
 
-
 def _shift_object(obj, x_offset, y_offset, direction, label):
-    """
-    Return a shifted copy of one positioned object.
-
-    Only x and y are shifted.
-    Dimensions and all other metadata remain unchanged.
-    """
     if not isinstance(obj, dict):
         raise ValueError(f"{label} must be a dictionary.")
 
     shifted = dict(obj)
 
-    # Both coordinates are required for rooms, hallways and doors.
     for field, offset in (("x", x_offset), ("y", y_offset)):
         if field not in obj:
             raise ValueError(f"{label} is missing required coordinate '{field}'.")
@@ -128,14 +86,7 @@ def _shift_object(obj, x_offset, y_offset, direction, label):
 
     return shifted
 
-
 def _shift_window(window, x_offset, y_offset, direction, label):
-    """
-    Shift a window's absolute position.
-
-    Window x is required.
-    Window y is optional. If present with None, it remains None.
-    """
     if not isinstance(window, dict):
         raise ValueError(f"{label} must be a dictionary.")
 
@@ -161,30 +112,14 @@ def _shift_window(window, x_offset, y_offset, direction, label):
 
     return shifted
 
-
 def _convert_layout(layout, setbacks, direction):
-    """
-    Convert a layout between buildable and plot coordinates.
-
-    Supported positioned objects:
-        - rooms
-        - hallway_segments
-        - legacy singular hallway
-        - doors
-        - windows
-
-    The original layout is never modified.
-    """
     if not isinstance(layout, dict):
         raise ValueError("Layout must be a dictionary.")
 
     left, front = plot_origin(setbacks)
 
-    # Copy the top-level dictionary. Nested objects are copied as they
-    # are converted, so the caller's original layout remains unchanged.
     converted = dict(layout)
 
-    # Rooms must use the API list format.
     if "rooms" in layout:
         rooms = layout["rooms"]
 
@@ -205,7 +140,6 @@ def _convert_layout(layout, setbacks, direction):
             for index, room in enumerate(rooms)
         ]
 
-    # Convert each supported list of positioned objects.
     for field in POSITIONED_LISTS:
         if field not in layout:
             continue
@@ -241,7 +175,6 @@ def _convert_layout(layout, setbacks, direction):
                 for index, item in enumerate(items)
             ]
 
-    # Backward compatibility for the old singular hallway format.
     if "hallway" in layout and layout["hallway"] is not None:
         converted["hallway"] = _shift_object(
             layout["hallway"],
@@ -253,22 +186,8 @@ def _convert_layout(layout, setbacks, direction):
 
     return converted
 
-
 def to_plot_coordinates(layout, setbacks):
-    """
-    Convert a buildable-coordinate layout to plot coordinates.
-
-    plot_x = buildable_x + left_setback
-    plot_y = buildable_y + front_setback
-    """
     return _convert_layout(layout, setbacks, "to_plot")
 
-
 def to_buildable_coordinates(layout, setbacks):
-    """
-    Convert a plot-coordinate layout to buildable coordinates.
-
-    buildable_x = plot_x - left_setback
-    buildable_y = plot_y - front_setback
-    """
     return _convert_layout(layout, setbacks, "to_buildable")

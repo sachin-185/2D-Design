@@ -62,7 +62,7 @@ console.log(`✓ Attached bathroom correctly placed door to named bedroom:`, ens
 
 console.log('\n--- 5. Testing 3ft Wall Connection without 1ft Gap ---');
 const nodeA = { name: 'roomA', x: 0, y: 0, w: 10, h: 10 };
-const nodeB_3ft = { name: 'roomB', x: 10, y: 0, w: 10, h: 3 }; 
+const nodeB_3ft = { name: 'roomB', x: 10, y: 0, w: 10, h: 3 };
 const shared3ft = findSharedWalls(nodeA, nodeB_3ft);
 if (!shared3ft || shared3ft.length !== 3) throw new Error('3ft shared wall must be detected');
 console.log('✓ 3ft shared wall detected with length = 3 ft (connects at 3 ft with 0 ft gap).');

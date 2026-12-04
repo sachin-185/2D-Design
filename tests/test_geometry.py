@@ -26,7 +26,6 @@ def test_rooms_stay_inside_buildable_area():
         assert room["x"] + room["width"] <= plot_width
         assert room["y"] + room["height"] <= plot_height
 
-
 def test_rooms_do_not_overlap():
     result = solve_layout()
 
@@ -48,7 +47,6 @@ def test_rooms_do_not_overlap():
 
             assert separated, "Two rooms overlap"
 
-
 def test_room_areas_are_calculated_correctly():
     result = solve_layout()
 
@@ -56,7 +54,6 @@ def test_room_areas_are_calculated_correctly():
 
     for room in result["rooms"].values():
         assert room["area"] == room["width"] * room["height"]
-
 
 def test_rooms_respect_dimension_limits():
     result = solve_layout()
@@ -84,7 +81,6 @@ def test_rooms_respect_dimension_limits():
         assert limits["min_width"] <= room["width"] <= limits["max_width"]
         assert limits["min_height"] <= room["height"] <= limits["max_height"]
 
-
 def test_solver_accepts_custom_plot_dimensions():
     result = solve_layout(plot_width=24, plot_height=14)
 
@@ -95,7 +91,6 @@ def test_solver_accepts_custom_plot_dimensions():
     for room in result["rooms"].values():
         assert room["x"] + room["width"] <= 24
         assert room["y"] + room["height"] <= 14
-
 
 def test_solver_accepts_custom_room_specs():
     custom_rooms = {
@@ -135,7 +130,6 @@ def test_rejects_zero_plot_width():
             }
         })
 
-
 def test_rejects_negative_room_dimensions():
     with pytest.raises(ValueError, match="positive integer"):
         validate_inputs(20, 12, {
@@ -147,7 +141,6 @@ def test_rejects_negative_room_dimensions():
             }
         })
 
-
 def test_rejects_minimum_greater_than_maximum():
     with pytest.raises(ValueError, match="minimum width"):
         validate_inputs(20, 12, {
@@ -158,7 +151,6 @@ def test_rejects_minimum_greater_than_maximum():
                 "max_height": 10,
             }
         })
-
 
 def test_feasibility_rejects_room_wider_than_plot():
     rooms = {
@@ -174,7 +166,6 @@ def test_feasibility_rejects_room_wider_than_plot():
 
     assert feasible is False
     assert "minimum width" in message
-
 
 def test_feasibility_accepts_basic_valid_example():
     rooms = {
@@ -197,14 +188,12 @@ def test_feasibility_accepts_basic_valid_example():
     assert feasible is True
     assert message == "Basic feasibility checks passed."
 
-
 def test_successful_result_has_status_and_message():
     result = solve_layout()
 
     assert result["status"] == "success"
     assert result["message"] == "A valid layout was found."
     assert result["rooms"] is not None
-
 
 def test_infeasible_request_returns_explanation():
     impossible_rooms = {
@@ -226,7 +215,6 @@ def test_infeasible_request_returns_explanation():
     assert "minimum width" in result["message"]
     assert result["rooms"] is None
 
-
 def test_calculates_buildable_area_after_setbacks():
     setbacks = {
         "left": 3,
@@ -242,7 +230,6 @@ def test_calculates_buildable_area_after_setbacks():
     assert result["offset_x"] == 3
     assert result["offset_y"] == 5
 
-
 def test_rejects_setbacks_that_leave_no_buildable_area():
     setbacks = {
         "left": 10,
@@ -253,7 +240,6 @@ def test_rejects_setbacks_that_leave_no_buildable_area():
 
     with pytest.raises(ValueError, match="no positive buildable area"):
         calculate_buildable_area(20, 30, setbacks)
-
 
 def test_solver_places_rooms_inside_buildable_area():
     setbacks = {
@@ -289,7 +275,6 @@ def test_rejects_missing_setback_key():
     with pytest.raises(ValueError, match="exactly"):
         solve_layout(setbacks=setbacks)
 
-
 def test_rejects_negative_setback():
     setbacks = {
         "left": -1,
@@ -300,7 +285,6 @@ def test_rejects_negative_setback():
 
     with pytest.raises(ValueError, match="non-negative integer"):
         solve_layout(setbacks=setbacks)
-
 
 def test_rejects_non_integer_setback():
     setbacks = {
@@ -338,7 +322,6 @@ def test_room_coordinates_can_be_translated_to_original_plot():
         assert original_x + room["width"] <= 30 - 3
         assert original_y + room["height"] <= 40 - 3
 
-
 def test_solver_rejects_missing_setback_key():
     setbacks = {
         "left": 3,
@@ -348,7 +331,6 @@ def test_solver_rejects_missing_setback_key():
 
     with pytest.raises(ValueError, match="exactly"):
         solve_layout(setbacks=setbacks)
-
 
 def test_solver_rejects_negative_setback():
     setbacks = {
@@ -361,7 +343,6 @@ def test_solver_rejects_negative_setback():
     with pytest.raises(ValueError, match="non-negative integer"):
         solve_layout(setbacks=setbacks)
 
-
 def test_solver_rejects_non_integer_setback():
     setbacks = {
         "left": 3.5,
@@ -372,7 +353,6 @@ def test_solver_rejects_non_integer_setback():
 
     with pytest.raises(ValueError, match="non-negative integer"):
         solve_layout(setbacks=setbacks)
-
 
 def test_rooms_respect_setbacks_in_original_plot():
     setbacks = {
@@ -390,16 +370,13 @@ def test_rooms_respect_setbacks_in_original_plot():
 
     assert result["status"] == "success"
 
-    # Confirm that the buildable area begins at the expected offsets.
     assert result["buildable_offset_x"] == 3
     assert result["buildable_offset_y"] == 5
 
     for room in result["rooms"].values():
-        # Convert buildable-area coordinates to original-plot coordinates.
         original_x = room["x"] + result["buildable_offset_x"]
         original_y = room["y"] + result["buildable_offset_y"]
 
-        # The room must remain within all four setback boundaries.
         assert original_x >= 3
         assert original_y >= 5
         assert original_x + room["width"] <= 30 - 3

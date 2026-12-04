@@ -1,5 +1,4 @@
 
-"""One call that runs every check on a finished layout."""
 
 from floorplan.connections_check import (
     DOOR_MIN,
@@ -21,19 +20,14 @@ from floorplan.validator import (
     check_size_limits,
 )
 
-
 def entrance_room_name(inp):
-    """Return the first living room, or the first room if none exists."""
     for room in inp["rooms"]:
         if room["type"] == "living":
             return room["name"]
     return inp["rooms"][0]["name"]
 
-
 def validate_all(inp, layout, size_table=SIZE_TABLE, check_gaps=True, door_min=DOOR_MIN):
-    """Run all input, geometry, adjacency and connectivity checks."""
 
-    # Validate input before running geometric and connectivity checks.
     bad_input = check_input(inp)
 
     if bad_input:
@@ -57,14 +51,7 @@ def validate_all(inp, layout, size_table=SIZE_TABLE, check_gaps=True, door_min=D
 
     return found
 
-
 def adapt_solver_result(solver_result):
-    """
-    Convert P1 solver output into the layout format expected by P4.
-
-    P1 stores rooms in a dictionary; P4 expects a list of dictionaries.
-    Validate the structure before converting it.
-    """
 
     if not isinstance(solver_result, dict):
         raise ValueError("Solver result must be a dictionary.")
@@ -85,7 +72,6 @@ def adapt_solver_result(solver_result):
 
         values = {}
 
-        # Coordinates must be whole numbers.
         for field in ("x", "y"):
             value = data.get(field)
 
@@ -96,7 +82,6 @@ def adapt_solver_result(solver_result):
 
             values[field] = value
 
-        # Accept both short and long dimension names.
         for field, alias in (("w", "width"), ("h", "height")):
             value = data.get(field, data.get(alias))
 
@@ -114,7 +99,6 @@ def adapt_solver_result(solver_result):
 
         return values
 
-    # Validate and convert rooms.
     rooms = []
 
     for name, data in rooms_by_name.items():
@@ -127,7 +111,6 @@ def adapt_solver_result(solver_result):
 
     layout = {"rooms": rooms}
 
-    # Validate multiple hallway segments, if supplied.
     if "hallway_segments" in solver_result:
         segments = solver_result["hallway_segments"]
 
@@ -143,7 +126,6 @@ def adapt_solver_result(solver_result):
                     f"hallway segment {index}"
                 )
 
-                # Preserve additional fields such as id and area.
                 validated_segments.append({
                     **segment,
                     **rect
@@ -151,11 +133,9 @@ def adapt_solver_result(solver_result):
 
             layout["hallway_segments"] = validated_segments
 
-            # Backward compatibility for a single hallway.
             if len(validated_segments) == 1:
                 layout["hallway"] = validated_segments[0]
 
-    # Support the older single-hallway format.
     elif solver_result.get("hallway") is not None:
         hallway = solver_result["hallway"]
 
@@ -168,7 +148,6 @@ def adapt_solver_result(solver_result):
 
     return layout
 
-
 def validate_solver_result(
     inp,
     solver_result,
@@ -176,7 +155,6 @@ def validate_solver_result(
     check_gaps=True,
     door_min=DOOR_MIN,
 ):
-    """Adapt P1 solver output and run P4's complete validation."""
 
     layout = adapt_solver_result(solver_result)
 
@@ -188,23 +166,17 @@ def validate_solver_result(
         door_min=door_min,
     )
 
-
 def errors_only(problems):
-    """Return only errors. Missing severity defaults to error."""
     return [
         problem for problem in problems
         if problem.get("severity", "error") == "error"
     ]
 
-
 def warnings_only(problems):
-    """Return only warnings."""
     return [
         problem for problem in problems
         if problem.get("severity", "error") == "warning"
     ]
 
-
 def is_valid(problems):
-    """Warnings are allowed; errors make a layout invalid."""
     return not errors_only(problems)

@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
-import { 
-  Plus, 
-  Trash2, 
-  Sliders, 
-  Layers, 
-  Box, 
-  Sparkles, 
-  CheckCircle2, 
+import {
+  Plus,
+  Trash2,
+  Sliders,
+  Layers,
+  Box,
+  Sparkles,
+  CheckCircle2,
   AlertCircle,
-  Bed, 
-  Armchair, 
-  Utensils, 
-  Bath, 
+  Bed,
+  Armchair,
+  Utensils,
+  Bath,
   Briefcase
 } from 'lucide-react';
 import { ROOM_SIZE_TABLE, ZONES, checkFeasibility, getBuildableArea } from '../engine/contracts';
@@ -87,7 +87,7 @@ export default function LeftSidebar({
     setSelectedPresetId(presetId);
     const found = TEST_INPUTS.find((p) => p.id === presetId);
     if (found) {
-      onChangeInput(JSON.parse(JSON.stringify(found.input)), { solve: true }); // a new preset needs a new plan
+      onChangeInput(JSON.parse(JSON.stringify(found.input)), { solve: true });
     }
   };
 

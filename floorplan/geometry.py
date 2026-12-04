@@ -1,4 +1,3 @@
-"""CP-SAT floor-plan geometry solver with connected multi-segment hallways."""
 
 import time
 from ortools.sat.python import cp_model
@@ -25,7 +24,6 @@ ENTRANCE_EDGE = {
     "right": {"N": "right", "E": "bottom", "S": "left", "W": "top"},
 }
 
-
 def validate_inputs(plot_width, plot_height, room_specs):
     if type(plot_width) is not int or plot_width <= 0:
         raise ValueError("Plot width must be a positive integer.")
@@ -48,9 +46,7 @@ def validate_inputs(plot_width, plot_height, room_specs):
         if spec["min_height"] > spec["max_height"]:
             raise ValueError(f"{name}: minimum height cannot exceed maximum height.")
 
-
 def check_feasibility(plot_width, plot_height, room_specs):
-    """Basic axis-aligned feasibility check before building the CP-SAT model."""
     minimum_area = 0
     for name, spec in room_specs.items():
         if spec["min_width"] > plot_width:
@@ -71,7 +67,6 @@ def check_feasibility(plot_width, plot_height, room_specs):
         )
     return True, "Basic feasibility checks passed."
 
-
 def calculate_buildable_area(plot_width, plot_height, setbacks):
     if type(plot_width) is not int or plot_width <= 0:
         raise ValueError("Plot width must be a positive integer.")
@@ -89,9 +84,7 @@ def calculate_buildable_area(plot_width, plot_height, setbacks):
         raise ValueError("Setbacks leave no positive buildable area.")
     return {"width": width, "depth": depth, "offset_x": setbacks["left"], "offset_y": setbacks["front"]}
 
-
 def _add_room_to_any_hallway(model, room, hallway_slots, W, L, tag):
-    """Require a room to touch at least one active hallway segment."""
     choices = []
     for index, slot in enumerate(hallway_slots):
         choice = model.new_bool_var(f"{tag}_hallway_{index + 1}")
@@ -103,13 +96,7 @@ def _add_room_to_any_hallway(model, room, hallway_slots, W, L, tag):
         choices.append(choice)
     model.add_bool_or(choices)
 
-
 def _add_hallway_network_connectivity(model, hallway_slots, W, L):
-    """Use a single-commodity flow to force all active hallway segments connected.
-
-    Connectivity is formed only by hallway-to-hallway shared walls; room nodes
-    cannot carry flow and therefore cannot join otherwise disconnected corridors.
-    """
     count = len(hallway_slots)
     if count == 1:
         return
@@ -140,7 +127,6 @@ def _add_hallway_network_connectivity(model, hallway_slots, W, L):
             model.add(flow[i, j] <= capacity * edge)
             model.add(flow[j, i] <= capacity * edge)
 
-    # Root segment 0 supplies one unit to every other active segment.
     for node in range(count):
         incoming = [flow[other, node] for other in range(count) if other != node]
         outgoing = [flow[node, other] for other in range(count) if other != node]
@@ -149,17 +135,9 @@ def _add_hallway_network_connectivity(model, hallway_slots, W, L):
         else:
             model.add(sum(incoming) - sum(outgoing) == hallway_slots[node]["active"])
 
-
 def _add_5x5_hallway_square_constraint(
     model, hallway_slots, W, L, square_x, square_y
 ):
-    """
-    Prevent the combined active hallway network from
-    completely covering one specific 5x5 ft square.
-
-    Coordinates and dimensions use integer feet.
-    Active hallway segments must be non-overlapping.
-    """
 
     if not hallway_slots or W < 5 or L < 5:
         return
@@ -182,7 +160,6 @@ def _add_5x5_hallway_square_constraint(
 
         prefix = f"hall_{index}_square_{square_x}_{square_y}"
 
-        # Horizontal intersection.
         left = model.new_int_var(0, W, f"{prefix}_left")
         right = model.new_int_var(0, W, f"{prefix}_right")
 
@@ -197,7 +174,6 @@ def _add_5x5_hallway_square_constraint(
             intersection_width, [right - left, 0]
         )
 
-        # Vertical intersection.
         bottom = model.new_int_var(0, L, f"{prefix}_bottom")
         top = model.new_int_var(0, L, f"{prefix}_top")
 
@@ -212,7 +188,6 @@ def _add_5x5_hallway_square_constraint(
             intersection_height, [top - bottom, 0]
         )
 
-        # Calculate exact intersection area.
         intersection_area = model.new_int_var(
             0, 25, f"{prefix}_intersection_area"
         )
@@ -222,7 +197,6 @@ def _add_5x5_hallway_square_constraint(
             [intersection_width, intersection_height],
         )
 
-        # Count the area only if this hallway is active.
         active_area = model.new_int_var(
             0, 25, f"{prefix}_active_area"
         )
@@ -234,14 +208,9 @@ def _add_5x5_hallway_square_constraint(
 
         segment_areas.append(active_area)
 
-    # No complete 5x5 square: maximum covered area is 24 sq ft.
     model.add(sum(segment_areas) <= 24)
 
 def _find_all_5x5_hallway_squares(segments):
-    """
-    Find every integer-aligned 5x5 square fully contained
-    in the combined hallway segments.
-    """
 
     if not segments:
         return []
@@ -291,14 +260,6 @@ def _find_all_5x5_hallway_squares(segments):
     return violations
 
 def _find_5x5_hallway_square(segments):
-    """
-    Find one complete 5x5 square inside the combined
-    hallway network.
-
-    Returns:
-        (x, y) if a violation exists.
-        None otherwise.
-    """
 
     if not segments:
         return None
@@ -343,8 +304,6 @@ def _find_5x5_hallway_square(segments):
 
     return None
 
-
-
 def _solve_with_hallway_square_cuts(
     model,
     hallway_slots,
@@ -355,14 +314,6 @@ def _solve_with_hallway_square_cuts(
     relative_gap_limit=0.10,
     verbose=True,
 ):
-    """
-    Solve the CP-SAT model using iterative 5x5 hallway constraints.
-
-    Returns:
-        solver: CP-SAT solver instance
-        status: Final solver status
-        iterations: Number of solving attempts
-    """
 
     log = print if verbose else (lambda *args, **kwargs: None)
 
@@ -373,7 +324,6 @@ def _solve_with_hallway_square_cuts(
     solver.parameters.num_search_workers = 8
     solver.parameters.relative_gap_limit = relative_gap_limit
 
-    # Enable CP-SAT search diagnostics
     solver.parameters.log_search_progress = False
     solver.parameters.log_to_stdout = False
 
@@ -428,7 +378,6 @@ def _solve_with_hallway_square_cuts(
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
 
-                # Stage 1: Extract candidate hallway segments
         extraction_start = time.monotonic()
 
         candidate_segments = []
@@ -452,7 +401,6 @@ def _solve_with_hallway_square_cuts(
 
         extraction_time = time.monotonic() - extraction_start
 
-        # Stage 2: Detect 5x5 violations
         detection_start = time.monotonic()
 
         violating_squares = _find_all_5x5_hallway_squares(
@@ -474,7 +422,6 @@ def _solve_with_hallway_square_cuts(
             f"Found {len(violating_squares)} violating 5x5 squares."
         )
 
-        # Stage 3: Add targeted constraints
         constraint_start = time.monotonic()
 
         for square_x, square_y in violating_squares:
@@ -499,7 +446,6 @@ def _solve_with_hallway_square_cuts(
         
     return solver, status, iteration
 
-
 def solve_layout(
     plot_width=20,
     plot_height=12,
@@ -514,17 +460,6 @@ def solve_layout(
     relative_gap_limit=0.10,
     verbose=True,
 ):
-    """Build and solve the geometry model.
-
-    model_extension is how P2 adds its rules to this same model. It is called as
-    model_extension(model, context) just before solving and returns a dict
-    {penalty_name: expression}. When that dict is not empty the solver minimizes the sum of
-    the penalties instead of the coverage objective below, and the result gains "penalties"
-    and "score". context holds W, L, x, y, w, h (dicts of room variables), room_areas,
-    hallway_slots and occupied_area.
-
-    A room spec may set rotatable=True to allow its size limits to apply turned 90 degrees.
-    """
     if room_specs is None:
         room_specs = DEFAULT_ROOM_SPECS
     if setbacks is None:
@@ -568,7 +503,6 @@ def solve_layout(
     x_vars, y_vars, width_vars, height_vars = {}, {}, {}, {}
     x_intervals, y_intervals = [], []
 
-    # Room variables and mandatory room intervals.
     for name, spec in room_specs.items():
         x = model.new_int_var(0, W, f"{name}_x")
         y = model.new_int_var(0, L, f"{name}_y")
@@ -600,7 +534,6 @@ def solve_layout(
 
     hallway_slots = []
     if include_hallway:
-        # Finite candidate upper bound: area-based, capped for MVP performance.
         area_bound = max(1, (W * L) // (HALLWAY_MIN_SHORT_SIDE ** 2))
         slot_count = min(max_hallway_segments, HALLWAY_MAX_SEGMENTS, area_bound)
         if slot_count < 1:
@@ -615,8 +548,6 @@ def solve_layout(
             h = model.new_int_var(1, L, f"{segment_id}_h")
             x_end = model.new_int_var(0, W, f"{segment_id}_x_end")
             y_end = model.new_int_var(0, L, f"{segment_id}_y_end")
-            # Keep candidate coordinates bounded even while inactive; adjacency
-            # helper min/max expressions are created for every candidate pair.
             model.add(x + w <= W)
             model.add(y + h <= L)
             model.add(x_end == x + w).only_enforce_if(active)
@@ -657,7 +588,6 @@ def solve_layout(
                 "area": counted_area,
             })
 
-        # At least one segment; active slots form a prefix to remove symmetry.
         model.add(hallway_slots[0]["active"] == 1)
         for index in range(slot_count - 1):
             model.add(hallway_slots[index]["active"] >= hallway_slots[index + 1]["active"])
@@ -665,7 +595,6 @@ def solve_layout(
 
         _add_hallway_network_connectivity(model, hallway_slots, W, L)
 
-        # Room-to-hallway pairs are ORs across all candidate segments.
         room_variables = {
             name: {"x": x_vars[name], "y": y_vars[name], "w": width_vars[name], "h": height_vars[name]}
             for name in room_specs
@@ -680,7 +609,6 @@ def solve_layout(
                     raise ValueError(f"Invalid adjacency pair: unknown room '{b}'.")
                 add_adjacency(model, room_variables[a], room_variables[b], 3, W, L, f"room_adj_{pair_index}")
 
-        # The first living room touches the selected entrance boundary.
         living_name = next(room["name"] for room in layout_input["rooms"] if room["type"] == "living")
         living = room_variables[living_name]
         entrance = layout_input.get("entrance", "S")
@@ -697,7 +625,6 @@ def solve_layout(
         else:
             model.add(living["x"] + living["w"] == W)
 
-    # Area accounting. Optional hallway segments contribute zero when inactive.
     buildable_area_total = W * L
     room_area_vars = {}
     for name in room_specs:
@@ -730,8 +657,6 @@ def solve_layout(
     if penalties:
         model.minimize(sum(penalties.values()))
     elif include_hallway:
-        # Coverage is primary; for equal coverage prefer less hallway area and
-        # then fewer segments. This naturally returns full coverage when feasible.
         secondary_scale = len(hallway_slots) + 1
         coverage_weight = buildable_area_total * secondary_scale + len(hallway_slots) + 1
         model.maximize(
@@ -789,7 +714,7 @@ def solve_layout(
         result["hallway_count"] = len(segments)
         result["coverage_optimality_proven"] = status == cp_model.OPTIMAL
         if len(segments) == 1:
-            result["hallway"] = segments[0]  # backward compatibility for existing callers
+            result["hallway"] = segments[0]
         occupied = sum(room["area"] for room in rooms.values()) + sum(segment["area"] for segment in segments)
         result["occupied_area"] = occupied
         result["unused_area"] = buildable_area_total - occupied
@@ -800,7 +725,6 @@ def solve_layout(
             else f"A valid partial-coverage layout was found ({result['coverage_percent']}% coverage)."
         )
     return result
-
 
 def read_positive_integer(prompt):
     while True:
@@ -814,7 +738,6 @@ def read_positive_integer(prompt):
             print("The value must be greater than zero.")
             continue
         return value
-
 
 if __name__ == "__main__":
     print("=== Floor Plan Solver ===")

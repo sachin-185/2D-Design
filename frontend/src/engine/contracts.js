@@ -1,5 +1,5 @@
-// Sizes match the backend (floorplan/config.py, P3): dining and study use the living sizes,
-// utility, store, storage and laundry use the kitchen sizes.
+
+
 export const ROOM_SIZE_TABLE = {
   living: {
     name: "Living Room",

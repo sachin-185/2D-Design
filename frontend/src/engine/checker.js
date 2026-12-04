@@ -715,5 +715,51 @@ export function checkLayout(layout, input, doors = []) {
     }
   });
 
+  for (let i = 0; i < allDoors.length; i++) {
+    for (let j = i + 1; j < allDoors.length; j++) {
+      const a = allDoors[i];
+      const b = allDoors[j];
+      if (a.x === undefined || b.x === undefined) continue;
+      const aw = a.width || 3;
+      const bw = b.width || 3;
+      const acx = a.orientation === "horizontal" ? a.x + aw / 2 : a.x;
+      const acy = a.orientation === "vertical" ? a.y + aw / 2 : a.y;
+      const bcx = b.orientation === "horizontal" ? b.x + bw / 2 : b.x;
+      const bcy = b.orientation === "vertical" ? b.y + bw / 2 : b.y;
+      if (Math.hypot(acx - bcx, acy - bcy) < 2.5) {
+        problems.push({
+          code: "F4",
+          message: `Door swing clearance conflict between '${a.id || "door"}' and '${b.id || "door"}'.`,
+          rooms: [...new Set([...(a.between || []), ...(b.between || [])])],
+          severity: "warning",
+        });
+      }
+    }
+  }
+
+  const allWindows = layout?.windows || [];
+  allWindows.forEach((win) => {
+    const overlapsDoor = allDoors.some((d) => {
+      if (d.orientation !== win.orientation) return false;
+      const dFixed = d.orientation === "horizontal" ? d.y : d.x;
+      const wFixed = win.orientation === "horizontal" ? win.y : win.x;
+      if (Math.abs(dFixed - wFixed) > 0.2) return false;
+      const dStart = d.orientation === "horizontal" ? d.x : d.y;
+      const dEnd = dStart + (d.width || 3);
+      const wStart = win.orientation === "horizontal" ? win.x : win.y;
+      const wEnd = wStart + (win.width || 3);
+      return !(wEnd <= dStart || wStart >= dEnd);
+    });
+
+    if (overlapsDoor) {
+      problems.push({
+        code: "W1",
+        message: `Window '${win.id || win.room}' collides with a door on wall ${win.wall || "exterior"}.`,
+        rooms: win.room ? [win.room] : [],
+        severity: "warning",
+      });
+    }
+  });
+
   return problems;
 }

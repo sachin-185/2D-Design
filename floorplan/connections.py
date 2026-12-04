@@ -1,23 +1,8 @@
-"""Solver-side adjacency constraints.
-
-The checker has an independent implementation in connections_check.py.
-"""
 
 HALLWAY = "hallway"
 LEGACY_HALLWAY = "hallway_1"
 
-
 def required_pairs(inp):
-    """
-    Return required room connections.
-
-    Rules:
-    - Living rooms must connect to a hallway segment.
-    - Bedrooms must connect to a hallway segment.
-    - Common bathrooms must connect to a hallway segment.
-    - Attached bathrooms must connect to their specified bedroom.
-    - Kitchens must connect to the first living room.
-    """
 
     pairs = []
 
@@ -48,15 +33,7 @@ def required_pairs(inp):
 
     return pairs
 
-
-
 def add_adjacency(model, A, B, door_min, W, L, tag, enforce=None):
-    """Require A and B to share a wall of at least ``door_min`` feet.
-
-    If ``enforce`` is a Boolean variable, adjacency is required only when it is
-    true. This lets the solver express OR adjacency across optional hallway
-    segments without requiring a room to touch every segment.
-    """
     ways = [model.new_bool_var(f"{tag}_{i}") for i in range(4)]
 
     model.add(A["x"] + A["w"] == B["x"]).only_enforce_if(ways[0])

@@ -5,8 +5,9 @@ import LeftSidebar from './components/LeftSidebar';
 import RightSidebar from './components/RightSidebar';
 import RoomSizeTableModal from './components/RoomSizeTableModal';
 import { TEST_INPUTS } from './engine/testInputs';
-import { requestGenerate, requestEdit } from './engine/apiClient';
+import { requestGenerate, requestEdit, DEFAULT_BACKEND_URL } from './engine/apiClient';
 import { generateAutoFurniture } from './engine/furniture';
+import { generateDxf, openPrintablePdfSheet } from './engine/exporters';
 
 export default function App() {
   const [input, setInput] = useState(TEST_INPUTS[0].input);
@@ -18,37 +19,25 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [apiError, setApiError] = useState(null);
   const [isSolving, setIsSolving] = useState(false);
-  // The real engine (FastAPI backend) is the default; the header pill switches to the offline demo solver.
   const [useBackend, setUseBackend] = useState(true);
   const [engineSource, setEngineSource] = useState('backend-api');
-
   const [activeLeftTab, setActiveLeftTab] = useState('site');
   const [unitSystem, setUnitSystem] = useState('imperial');
-
   const [showGrid, setShowGrid] = useState(true);
   const [showDoors, setShowDoors] = useState(true);
   const [showWindows, setShowWindows] = useState(true);
   const [showFurniture, setShowFurniture] = useState(true);
   const [showDimensions, setShowDimensions] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
-
   const [furniture, setFurniture] = useState([]);
   const [customRoomFlooring, setCustomRoomFlooring] = useState({});
-
   const [history, setHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-
   const [isRoomTableOpen, setIsRoomTableOpen] = useState(false);
-
-  // The input the plans on screen were solved for. Plans are always drawn with this input, so changing a
-  // field (or picking a preset) can never draw old rooms inside a new plot.
   const [solvedInput, setSolvedInput] = useState(null);
-  const latestRequest = useRef(0); // a slow older answer must not replace a newer one
+  const latestRequest = useRef(0);
   const inputChanged = solvedInput !== null && JSON.stringify(solvedInput) !== JSON.stringify(input);
-
   const activeLayout = layouts.find((l) => l.id === activeLayoutId) || layouts[0] || null;
-
-  // Re-furnish whenever room positions change, not only when the layout id or room count changes.
   const roomsKey = (activeLayout?.rooms || []).map((r) => `${r.name}:${r.x},${r.y},${r.w},${r.h}`).join('|');
   useEffect(() => {
     if (activeLayout && activeLayout.rooms) {
@@ -75,9 +64,8 @@ export default function App() {
 
     try {
       const response = await requestGenerate(currentInput, useBackend);
-      if (requestId !== latestRequest.current) return; // a newer solve was started meanwhile
+      if (requestId !== latestRequest.current) return;
       const data = response.data;
-
       setSolvedInput(currentInput);
       setLayouts(data.layouts || []);
       setFeasibility(data.feasibility || null);
@@ -111,9 +99,7 @@ export default function App() {
       setProblems([
         {
           code: err.errorCode || err.status || 'I1',
-          message: err.message,
-          rooms: [],
-          severity: 'error',
+          message: err.message, rooms: [], severity: 'error',
         },
       ]);
     } finally {
@@ -130,7 +116,6 @@ export default function App() {
     setSelectedRoom(room);
   };
 
-  // Backend edit: only the changed sizes are sent; the other plans stay as they are.
   const applyBackendEdit = async (pinData) => {
     const current = activeLayout.rooms.find((r) => r.name === pinData.room);
     const edits = {};
@@ -139,13 +124,13 @@ export default function App() {
 
     const otherPins = (input.pins || []).filter((p) => p.room !== pinData.room);
     if (Object.keys(edits).length === 0) {
-      // Only the lock changed: remember it for the next edit, no re-solve needed.
+
       const pin = { ...(input.pins || []).find((p) => p.room === pinData.room), room: pinData.room };
       if (pinData.locked) pin.locked = true; else delete pin.locked;
       const keep = Object.keys(pin).length > 1 ? [pin] : [];
       const updatedInput = { ...input, pins: [...otherPins, ...keep] };
       setInput(updatedInput);
-      setSolvedInput(updatedInput); // a lock does not change the plan on screen
+      setSolvedInput(updatedInput);
       pushHistory(updatedInput);
       return;
     }
@@ -155,7 +140,6 @@ export default function App() {
     setApiError(null);
     try {
       const lock = otherPins.filter((p) => p.locked).map((p) => p.room);
-      // The room being resized cannot also stay frozen, so its own lock is not sent.
       const sentInput = {
         ...input,
         pins: (input.pins || []).map((p) => {
@@ -169,7 +153,7 @@ export default function App() {
       const edited = response.data.layouts[0];
       const updatedInput = response.data.input || input;
       if (pinData.locked) {
-        // The engine unlocks a room that was just edited; keep the user's lock for later edits.
+
         updatedInput.pins = updatedInput.pins.map((p) => (p.room === pinData.room ? { ...p, locked: true } : p));
       }
       setLayouts((prev) => prev.map((l) => (l.id === activeLayout.id
@@ -184,7 +168,7 @@ export default function App() {
       setSelectedRoom(edited.rooms.find((r) => r.name === pinData.room) || null);
     } catch (err) {
       if (requestId !== latestRequest.current) return;
-      // Keep the current plans on screen and explain why the edit cannot be built.
+
       setProblems([{ code: err.errorCode || 'EDIT', message: err.message, rooms: [pinData.room], severity: 'error' }]);
     } finally {
       if (requestId === latestRequest.current) setIsSolving(false);
@@ -193,9 +177,11 @@ export default function App() {
 
   const handleApplyPin = (pinData) => {
     if (inputChanged && !pinData.clear) {
-      // The plan on screen belongs to the old input; editing it against the new input would mix the two.
-      setProblems([{ code: 'STALE', message: 'The inputs changed since this plan was solved. Press Solve Layouts first.',
-        rooms: [], severity: 'error' }]);
+
+      setProblems([{
+        code: 'STALE', message: 'The inputs changed since this plan was solved. Press Solve Layouts first.',
+        rooms: [], severity: 'error'
+      }]);
       return;
     }
     if (useBackend && activeLayout && !pinData.clear) {
@@ -221,7 +207,6 @@ export default function App() {
     executeSolve(updatedInput);
   };
 
-  // options.solve: solve at once (used when a preset is picked, since the old plan no longer applies).
   const handleChangeInput = (newInput, options = {}) => {
     setInput(newInput);
     setSelectedRoom(null);
@@ -268,6 +253,69 @@ export default function App() {
     link.href = dataStr;
     link.download = 'floorplan-spec.json';
     link.click();
+  };
+
+  const handleDownloadPdf = async (pageSize = 'A4') => {
+    if (!activeLayout) return;
+    if (useBackend && activeLayout.backendLayout) {
+      try {
+        const res = await fetch(`${DEFAULT_BACKEND_URL}/export/pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            input: solvedInput || input,
+            layout: activeLayout.backendLayout,
+            page_size: pageSize,
+            title: `PlanCraft 2D - ${activeLayout.archetype || 'Floor Plan'}`,
+          }),
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `plancraft-${pageSize.toLowerCase()}.pdf`;
+          link.click();
+          URL.revokeObjectURL(url);
+          return;
+        }
+      } catch (e) { }
+    }
+    openPrintablePdfSheet(activeLayout, solvedInput || input, pageSize);
+  };
+
+  const handleDownloadDxf = async () => {
+    if (!activeLayout) return;
+    if (useBackend && activeLayout.backendLayout) {
+      try {
+        const res = await fetch(`${DEFAULT_BACKEND_URL}/export/dxf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            input: solvedInput || input,
+            layout: activeLayout.backendLayout,
+          }),
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `plancraft-${activeLayout.archetype || 'floorplan'}.dxf`;
+          link.click();
+          URL.revokeObjectURL(url);
+          return;
+        }
+      } catch (e) { }
+    }
+    const dxfContent = generateDxf(activeLayout, solvedInput || input);
+    const blob = new Blob([dxfContent], { type: 'application/dxf;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `plancraft-${activeLayout.archetype || 'floorplan'}.dxf`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleAddFurnitureItem = (catalogItem) => {
@@ -323,6 +371,9 @@ export default function App() {
         onToggleLabels={() => setShowLabels(!showLabels)}
         onDownloadSvg={handleDownloadSvg}
         onDownloadJson={handleDownloadJson}
+        onDownloadPdfA4={() => handleDownloadPdf('A4')}
+        onDownloadPdfA3={() => handleDownloadPdf('A3')}
+        onDownloadDxf={handleDownloadDxf}
         onOpenRoomTable={() => setIsRoomTableOpen(true)}
         useBackend={useBackend}
         onToggleBackend={() => setUseBackend(!useBackend)}
@@ -353,12 +404,10 @@ export default function App() {
             </div>
           )}
           {activeLayout ? (
-            // Drawn with the input it was solved for, never with newer unsolved input.
-            <Canvas layout={activeLayout}
-              input={solvedInput || input} selectedRoom={selectedRoom} onSelectRoom={handleSelectRoom}
+
+            <Canvas layout={activeLayout} input={solvedInput || input} selectedRoom={selectedRoom} onSelectRoom={handleSelectRoom}
               furniture={furniture} showGrid={showGrid} showDoors={showDoors}
-              showWindows={showWindows} showFurniture={showFurniture}
-              showDimensions={showDimensions} showLabels={showLabels} unitSystem={unitSystem} />
+              showWindows={showWindows} showFurniture={showFurniture} showDimensions={showDimensions} showLabels={showLabels} unitSystem={unitSystem} />
           ) : (
             <div className="cad-empty-sheet">
               <div className="cad-empty-message">
@@ -385,15 +434,10 @@ export default function App() {
             setCustomRoomFlooring((prev) => ({ ...prev, [roomName]: matId }));
           }}
           problems={[
-            ...problems,
-            // engine notes for the plan on screen, e.g. a relaxed zone preference or no hallway
-            ...(activeLayout?.messages || [])
-              .filter((m) => !m.startsWith('Warning'))
-              .map((m) => ({ code: 'Note', message: m, rooms: [], severity: 'info' })),
-            ...messages.map((m) => ({ code: 'Note', message: m, rooms: [], severity: 'info' })),
+            ...problems, ...(activeLayout?.messages || [])
+              .filter((m) => !m.startsWith('Warning')).map((m) => ({ code: 'Note', message: m, rooms: [], severity: 'info' })), ...messages.map((m) => ({ code: 'Note', message: m, rooms: [], severity: 'info' })),
           ]} />
       </main>
-
       <RoomSizeTableModal isOpen={isRoomTableOpen} onClose={() => setIsRoomTableOpen(false)} />
     </div>
   );

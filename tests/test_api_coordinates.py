@@ -3,11 +3,6 @@ from copy import deepcopy
 from fastapi.testclient import TestClient
 from floorplan import api as api_module
 
-
-# ---------------------------------------------------------
-# SHARED TEST HELPERS
-# ---------------------------------------------------------
-
 def make_payload(
     setbacks=None,
     rooms=None,
@@ -55,7 +50,6 @@ def make_payload(
         },
     }
 
-
 def render_with_mock(monkeypatch, payload):
     captured = {}
 
@@ -76,11 +70,6 @@ def render_with_mock(monkeypatch, payload):
     response = client.post("/render", json=payload)
 
     return response, captured
-
-
-# ---------------------------------------------------------
-# TEST 1: BASIC COORDINATE CONVERSION
-# ---------------------------------------------------------
 
 def test_render_converts_plot_coordinates_to_buildable_before_rendering(
     monkeypatch,
@@ -103,11 +92,6 @@ def test_render_converts_plot_coordinates_to_buildable_before_rendering(
     assert captured["entrance"] == "S"
 
     assert response.text == "<svg>test</svg>"
-
-
-# ---------------------------------------------------------
-# TEST 2: ZERO SETBACKS
-# ---------------------------------------------------------
 
 def test_render_preserves_coordinates_when_setbacks_are_zero(
     monkeypatch,
@@ -142,11 +126,6 @@ def test_render_preserves_coordinates_when_setbacks_are_zero(
     assert room["x"] == 5
     assert room["y"] == 7
 
-
-# ---------------------------------------------------------
-# TEST 3: ASYMMETRIC SETBACKS
-# ---------------------------------------------------------
-
 def test_render_uses_asymmetric_setbacks(monkeypatch):
     rooms = [
         {
@@ -177,11 +156,6 @@ def test_render_uses_asymmetric_setbacks(monkeypatch):
 
     assert room["x"] == 4
     assert room["y"] == 5
-
-
-# ---------------------------------------------------------
-# TEST 4: MULTIPLE ROOMS
-# ---------------------------------------------------------
 
 def test_render_converts_multiple_rooms(monkeypatch):
     rooms = [
@@ -225,11 +199,6 @@ def test_render_converts_multiple_rooms(monkeypatch):
     assert (converted_rooms[1]["x"], converted_rooms[1]["y"]) == (10, 6)
     assert (converted_rooms[2]["x"], converted_rooms[2]["y"]) == (5, 14)
 
-
-# ---------------------------------------------------------
-# TEST 5: HALLWAY SEGMENTS
-# ---------------------------------------------------------
-
 def test_render_converts_hallway_segments(monkeypatch):
     hallway_segments = [
         {
@@ -253,11 +222,6 @@ def test_render_converts_hallway_segments(monkeypatch):
     assert hallway["y"] == 0
     assert hallway["w"] == 3
     assert hallway["h"] == 12
-
-
-# ---------------------------------------------------------
-# TEST 6: DOORS AND WINDOWS
-# ---------------------------------------------------------
 
 def test_render_converts_doors_and_windows(monkeypatch):
     doors = [
@@ -300,11 +264,6 @@ def test_render_converts_doors_and_windows(monkeypatch):
     assert window["x"] == 4
     assert window["y"] == 6
 
-
-# ---------------------------------------------------------
-# TEST 7: DIMENSIONS MUST REMAIN UNCHANGED
-# ---------------------------------------------------------
-
 def test_render_preserves_room_dimensions(monkeypatch):
     rooms = [
         {
@@ -328,11 +287,6 @@ def test_render_preserves_room_dimensions(monkeypatch):
     assert room["w"] == 12
     assert room["h"] == 10
 
-
-# ---------------------------------------------------------
-# TEST 8: ORIGINAL LAYOUT MUST NOT BE MODIFIED
-# ---------------------------------------------------------
-
 def test_render_does_not_modify_original_layout(monkeypatch):
     payload = make_payload()
 
@@ -344,14 +298,8 @@ def test_render_does_not_modify_original_layout(monkeypatch):
 
     assert payload == original_payload
 
-    # Conversion should not modify the original input layout.
     assert captured["layout"]["rooms"][0]["x"] == 0
     assert payload["layout"]["rooms"][0]["x"] == 3
-
-
-# ---------------------------------------------------------
-# TEST 9: PLOT AND SETBACK METADATA
-# ---------------------------------------------------------
 
 def test_render_preserves_plot_and_setbacks(monkeypatch):
     payload = make_payload()
@@ -370,11 +318,6 @@ def test_render_preserves_plot_and_setbacks(monkeypatch):
     }
 
     assert captured["entrance"] == "S"
-
-
-# ---------------------------------------------------------
-# TEST 10: SVG RESPONSE
-# ---------------------------------------------------------
 
 def test_render_returns_svg_content(monkeypatch):
     payload = make_payload()

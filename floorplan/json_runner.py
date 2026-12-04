@@ -1,15 +1,3 @@
-"""
-Run a wrapped JSON floor-plan test case through the whole engine.
-
-Expected JSON structure:
-{
-    "name": "...",
-    "input": {...},
-    "expect": {"status": "..."}
-}
-
-    python -m floorplan.json_runner tests/TestCases/t01_standard.json
-"""
 
 import argparse
 import json
@@ -18,7 +6,6 @@ from pprint import pprint
 
 from floorplan.engine import solve_request
 
-
 def run_json_file(json_path):
     json_path = Path(json_path)
 
@@ -26,7 +13,6 @@ def run_json_file(json_path):
     print(f"RUNNING TEST CASE: {json_path.name}")
     print("=" * 60)
 
-    # 1. Load the complete JSON document
     with json_path.open("r", encoding="utf-8") as file:
         test_case = json.load(file)
 
@@ -37,7 +23,6 @@ def run_json_file(json_path):
     print("Test case:", case_name)
     print("Expected status:", expected_status)
 
-    # 2. Run the engine. Only layouts P4 accepted come back.
     result = solve_request(input_data)
     final_status = result["status"]
 
@@ -71,7 +56,6 @@ def run_json_file(json_path):
         "messages": result["messages"],
     }
 
-
 def main():
     parser = argparse.ArgumentParser(
         description="Run a JSON test case through the whole engine."
@@ -84,7 +68,6 @@ def main():
 
     args = parser.parse_args()
     run_json_file(args.json_file)
-
 
 if __name__ == "__main__":
     main()

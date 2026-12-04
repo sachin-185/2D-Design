@@ -1,27 +1,6 @@
 
-"""
-Convert JSON floor-plan input into arguments for the P1 geometry solver.
-
-Room dimensions are injected through room_size_table.
-Do not put temporary or unconfirmed production dimensions in this module.
-"""
-
 
 def build_room_specs(input_data, room_size_table):
-    """
-    Build the room_specs dictionary expected by solve_layout().
-
-    room_size_table format:
-    {
-        "living": ([12, 12], [20, 20]),
-        "bedroom": ([10, 10], [16, 16])
-    }
-
-    Each entry is:
-        (minimum_dimensions, maximum_dimensions)
-
-    Dimensions are represented as [width, height].
-    """
 
     room_specs = {}
 
@@ -36,16 +15,12 @@ def build_room_specs(input_data, room_size_table):
 
         base_min, base_max = room_size_table[room_type]
 
-        # Copy the configured dimensions so that we do not
-        # accidentally modify the original configuration.
         min_dimensions = list(base_min)
         max_dimensions = list(base_max)
 
-        # Custom minimum dimensions override the configured minimum.
         if "min" in room:
             min_dimensions = list(room["min"])
 
-        # Custom maximum dimensions override the configured maximum.
         if "max" in room:
             max_dimensions = list(room["max"])
 
@@ -71,14 +46,7 @@ def build_room_specs(input_data, room_size_table):
 
     return room_specs
 
-
 def build_solver_arguments(input_data, room_size_table):
-    """
-    Convert JSON input into keyword arguments for solve_layout().
-
-    This prepares geometry inputs only. For zones, pins and scoring
-    use build_preference_arguments().
-    """
 
     plot = input_data["plot"]
 
@@ -89,7 +57,6 @@ def build_solver_arguments(input_data, room_size_table):
 
     plot_width, plot_height = plot
 
-    # Missing setbacks default to zero.
     input_setbacks = input_data.get("setbacks", {})
 
     setbacks = {
@@ -104,10 +71,6 @@ def build_solver_arguments(input_data, room_size_table):
         room_size_table
     )
 
-    # Preserve the original room definitions as metadata.
-    # The geometry solver uses name, type, and attached_to.
-    # Zones and pins are not enforced by solve_layout alone.
-    # build_preference_arguments() below adds them for P2's solver.
     layout_input = {
         "rooms": [
             {
@@ -141,16 +104,11 @@ def build_solver_arguments(input_data, room_size_table):
         "layout_input": layout_input,
     }
 
-
-# Room types with a required connection in required_pairs(). Any other type only has to be reachable.
 CONNECTED_TYPES = ("living", "bedroom", "bathroom", "kitchen")
 
-# Points per unused sq ft. Larger than the other penalties so the plan fills the plot first.
 GAP_WEIGHT = 20
 
-
 def build_preferred_adjacencies(input_data):
-    """Pairs of rooms that should be close (S4). They are not hard rules."""
     names = {}
     for room in input_data["rooms"]:
         names.setdefault(room["type"], []).append(room["name"])
@@ -164,13 +122,7 @@ def build_preferred_adjacencies(input_data):
         pairs += [(dining, living) for living in names.get("living", [])[:1]]
     return pairs
 
-
 def build_preference_arguments(input_data, room_size_table, preferred_sizes=None):
-    """
-    Convert JSON input into keyword arguments for P2's solve_with_preferences().
-
-    preferred_sizes is {room_type: (width, height)} for the S1 penalty.
-    """
     args = build_solver_arguments(input_data, room_size_table)
     specs = args["room_specs"]
     preferred_sizes = preferred_sizes or {}
@@ -178,7 +130,6 @@ def build_preference_arguments(input_data, room_size_table, preferred_sizes=None
     preferences = {}
     for room in input_data["rooms"]:
         spec = specs[room["name"]]
-        # The checker compares sides shortest to shortest, so a room may be turned.
         spec["rotatable"] = (
             spec["min_width"] != spec["min_height"]
             or spec["max_width"] != spec["max_height"]
@@ -218,14 +169,7 @@ def build_preference_arguments(input_data, room_size_table, preferred_sizes=None
         "gap_weight": GAP_WEIGHT,
     }
 
-
 def build_no_hallway_arguments(args, input_data):
-    """
-    The same request for a layout with no hallway (connection_rules.md, item 8).
-
-    Everything opens off the first living room, or its bedroom for an attached bathroom.
-    With no hallway P1 adds no connections, so they are listed here.
-    """
     living = args["entrance_room"]
     pairs = []
     for room in input_data["rooms"]:

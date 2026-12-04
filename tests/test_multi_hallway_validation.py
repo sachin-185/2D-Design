@@ -8,7 +8,6 @@ from floorplan.connections_check import (
 )
 from validate_all import adapt_solver_result
 
-
 INPUT = {
     "plot": [30, 20],
     "setbacks": {"left": 0, "right": 0, "front": 0, "back": 0},
@@ -20,7 +19,6 @@ INPUT = {
         {"name": "kitchen", "type": "kitchen"},
     ],
 }
-
 
 CONNECTED_LAYOUT = {
     "rooms": [
@@ -34,16 +32,13 @@ CONNECTED_LAYOUT = {
     ],
 }
 
-
 def test_solver_and_checker_connection_contract_uses_generic_hallway():
     assert required_pairs(INPUT) == expected_connections(INPUT)
     assert ("living", "hallway") in required_pairs(INPUT)
     assert ("bedroom_1", "hallway") in required_pairs(INPUT)
 
-
 def test_hallway_segments_can_connect_in_an_l_shape():
     assert check_hallway_connectivity(CONNECTED_LAYOUT) == []
-
 
 def test_disconnected_hallway_segments_are_rejected():
     layout = {
@@ -56,7 +51,6 @@ def test_disconnected_hallway_segments_are_rejected():
     problems = check_hallway_connectivity(layout)
     assert any(problem["code"] == "HW2" for problem in problems)
 
-
 def test_total_corridor_length_is_combined_across_segments():
     layout = {
         "rooms": [],
@@ -66,7 +60,6 @@ def test_total_corridor_length_is_combined_across_segments():
         ],
     }
     assert check_hallway_shape(layout) == []
-
 
 def test_room_can_connect_to_any_hallway_segment():
     layout = {
@@ -80,9 +73,7 @@ def test_room_can_connect_to_any_hallway_segment():
             {"id": "hallway_2", "x": 12, "y": 10, "w": 3, "h": 6},
         ],
     }
-    # The living room touches hallway_1; the bedroom touches hallway_2.
     assert check_required_connections(INPUT, layout) == []
-
 
 def test_partial_coverage_is_a_warning_not_a_hard_error():
     inp = {"plot": [20, 20], "rooms": []}
@@ -91,7 +82,6 @@ def test_partial_coverage_is_a_warning_not_a_hard_error():
     assert len(problems) == 1
     assert problems[0]["code"] == "H4"
     assert problems[0]["severity"] == "warning"
-
 
 def test_adapter_preserves_multiple_hallway_segments():
     result = {
@@ -106,7 +96,6 @@ def test_adapter_preserves_multiple_hallway_segments():
     assert len(adapted["hallway_segments"]) == 2
     assert adapted["hallway_segments"][1]["id"] == "hallway_2"
 
-
 def test_two_foot_hallway_contact_does_not_count_as_connected():
     layout = {
         "rooms": [],
@@ -117,7 +106,6 @@ def test_two_foot_hallway_contact_does_not_count_as_connected():
     }
     problems = check_hallway_connectivity(layout)
     assert any(problem["code"] == "HW2" for problem in problems)
-
 
 def test_multi_segment_layout_passes_hard_checks_and_warns_on_partial_coverage():
     from validate_all import validate_all

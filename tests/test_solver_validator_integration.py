@@ -8,11 +8,6 @@ from validate_all import (
     validate_solver_result,
 )
 
-
-# --------------------------------------------------
-# Shared test input
-# --------------------------------------------------
-
 LAYOUT_INPUT = {
     "plot": [16, 12],
     "setbacks": {
@@ -40,11 +35,6 @@ ROOM_SPECS = {
     }
 }
 
-
-# --------------------------------------------------
-# Helper: generate a valid solver result
-# --------------------------------------------------
-
 @pytest.fixture
 def solver_result():
     result = solve_layout(
@@ -61,20 +51,10 @@ def solver_result():
 
     return result
 
-
-# --------------------------------------------------
-# Test 1: Solver generates a layout
-# --------------------------------------------------
-
 def test_solver_generates_successful_layout(solver_result):
     assert solver_result["status"] == "success"
     assert solver_result["rooms"] is not None
     assert solver_result["hallway"] is not None
-
-
-# --------------------------------------------------
-# Test 2: Adapter converts the solver output
-# --------------------------------------------------
 
 def test_adapter_converts_solver_output(solver_result):
     layout = adapt_solver_result(solver_result)
@@ -88,11 +68,6 @@ def test_adapter_converts_solver_output(solver_result):
 
     assert layout["hallway"]["id"] == "hallway_1"
 
-
-# --------------------------------------------------
-# Test 3: Valid generated layout passes P4
-# --------------------------------------------------
-
 def test_valid_solver_layout_passes_p4(solver_result):
     problems = validate_solver_result(
         LAYOUT_INPUT,
@@ -100,11 +75,6 @@ def test_valid_solver_layout_passes_p4(solver_result):
     )
 
     assert problems == []
-
-
-# --------------------------------------------------
-# Test 4: P4 detects overlapping rooms
-# --------------------------------------------------
 
 def test_p4_detects_overlapping_rooms():
     overlapping_layout = {
@@ -136,11 +106,6 @@ def test_p4_detects_overlapping_rooms():
         for problem in problems
     )
 
-
-# --------------------------------------------------
-# Test 5: P4 detects uncovered area
-# --------------------------------------------------
-
 def test_p4_detects_uncovered_area():
     layout_with_gap = {
         "rooms": [
@@ -170,11 +135,6 @@ def test_p4_detects_uncovered_area():
         problem["code"] == "H4"
         for problem in problems
     )
-
-
-# --------------------------------------------------
-# Test 6: Unsuccessful solver results are rejected
-# --------------------------------------------------
 
 def test_adapter_rejects_unsuccessful_solver_result():
     unsuccessful_result = {

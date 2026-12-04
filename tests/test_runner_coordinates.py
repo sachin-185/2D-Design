@@ -4,7 +4,6 @@ from floorplan.runner import execute_pipeline
 from floorplan.runner import execute_engine_request
 from floorplan.runner import execute_engine_edit
 
-
 def test_generation_checks_buildable_coordinates_and_returns_plot_coordinates():
     input_data = FloorPlanInput.model_validate({
         "plot": [40, 30],
@@ -22,7 +21,6 @@ def test_generation_checks_buildable_coordinates_and_returns_plot_coordinates():
         "pins": [],
     })
 
-    # Mock P1: room starts at the buildable area's bottom-left corner.
     def mock_solver(**kwargs):
         return {
             "status": "success",
@@ -41,7 +39,6 @@ def test_generation_checks_buildable_coordinates_and_returns_plot_coordinates():
 
     checker_received = {}
 
-    # Mock P4: capture the coordinates it receives.
     def mock_checker(input_payload, layout_payload):
         checker_received["layout"] = layout_payload
         return []
@@ -52,26 +49,20 @@ def test_generation_checks_buildable_coordinates_and_returns_plot_coordinates():
         checker_func=mock_checker,
     )
 
-    # The pipeline must succeed.
     assert not isinstance(result, ErrorResponse)
 
-    # P4 must receive buildable coordinates.
     checked_room = checker_received["layout"]["rooms"][0]
     assert checked_room["x"] == 0
     assert checked_room["y"] == 0
 
-    # The returned layout must use plot coordinates.
     output_room = result.layouts[0].rooms[0]
     assert output_room.x == 3
     assert output_room.y == 4
 
-    # Room dimensions must remain unchanged.
     assert output_room.w == 8
     assert output_room.h == 6
 
-    # The response must declare its coordinate system.
     assert result.coordinate_system == "plot"
-
 
 def test_engine_request_converts_every_layout_to_plot_coordinates():
     input_data = FloorPlanInput.model_validate({
@@ -138,7 +129,6 @@ def test_engine_request_converts_every_layout_to_plot_coordinates():
     assert (second_room.x, second_room.y) == (8, 10)
 
     assert result.coordinate_system == "plot"
-
 
 def test_engine_edit_converts_plot_coordinates_to_buildable_before_editing():
     request = {
@@ -212,18 +202,15 @@ def test_engine_edit_converts_plot_coordinates_to_buildable_before_editing():
 
     assert not isinstance(result, ErrorResponse)
 
-    # Engine must receive buildable coordinates.
     engine_room = engine_received["layout"]["rooms"][0]
     assert engine_room["x"] == 0
     assert engine_room["y"] == 0
 
-    # Engine output must be converted back to plot coordinates.
     output_room = result.layouts[0].rooms[0]
     assert output_room.x == 3
     assert output_room.y == 4
 
     assert result.coordinate_system == "plot"
-
 
 def test_repeated_edits_do_not_accumulate_setback_offsets():
     input_data = {
@@ -254,7 +241,6 @@ def test_repeated_edits_do_not_accumulate_setback_offsets():
             "lock": [],
         }
 
-    # Initial layout received from the frontend (plot coordinates).
     initial_layout = {
         "rooms": [
             {
@@ -276,7 +262,6 @@ def test_repeated_edits_do_not_accumulate_setback_offsets():
 
         engine_positions.append((room["x"], room["y"]))
 
-        # Engine always returns buildable coordinates.
         return {
             "status": "valid",
             "layouts": [
@@ -296,7 +281,6 @@ def test_repeated_edits_do_not_accumulate_setback_offsets():
             ],
         }
 
-    # First edit.
     first_result = execute_engine_edit(
         request=make_request(initial_layout),
         edit_func=mock_edit,
@@ -304,7 +288,6 @@ def test_repeated_edits_do_not_accumulate_setback_offsets():
 
     assert not isinstance(first_result, ErrorResponse)
 
-    # Use the first result as the frontend would for the second edit.
     second_result = execute_engine_edit(
         request=make_request(first_result.layouts[0].model_dump()),
         edit_func=mock_edit,
@@ -312,15 +295,12 @@ def test_repeated_edits_do_not_accumulate_setback_offsets():
 
     assert not isinstance(second_result, ErrorResponse)
 
-    # Both engine calls must receive buildable coordinates.
     assert engine_positions == [(0, 0), (0, 0)]
 
-    # Both responses must retain plot coordinates.
     for result in (first_result, second_result):
         room = result.layouts[0].rooms[0]
         assert (room.x, room.y) == (3, 4)
         assert result.coordinate_system == "plot"
-
 
 def test_engine_error_response_is_not_coordinate_converted():
     input_data = FloorPlanInput.model_validate({
@@ -359,9 +339,7 @@ def test_engine_error_response_is_not_coordinate_converted():
     assert result.status == "infeasible"
     assert result.error_code == "INFEASIBLE"
 
-    # Error details should retain the original engine information.
     assert result.details == error_payload
-
 
 def test_engine_request_converts_rooms_hallways_doors_and_windows():
     input_data = FloorPlanInput.model_validate({

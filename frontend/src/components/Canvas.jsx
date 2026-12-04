@@ -117,7 +117,7 @@ export default function Canvas({
   };
 
   const fitToScreen = () => {
-    setZoom(1); // the viewBox already fits the whole plot at 100%
+    setZoom(1);
     setPan({ x: 0, y: 0 });
   };
 

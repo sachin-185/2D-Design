@@ -7,7 +7,6 @@ from floorplan.coordinates import (
     to_buildable_coordinates,
 )
 
-
 SETBACKS = {
     "left": 3,
     "right": 2,
@@ -15,23 +14,18 @@ SETBACKS = {
     "back": 3,
 }
 
-
 def test_plot_origin():
     assert plot_origin(SETBACKS) == (3, 4)
-
 
 def test_plot_origin_missing_setbacks():
     assert plot_origin(None) == (0, 0)
 
-
 def test_plot_origin_missing_sides():
     assert plot_origin({"left": 3}) == (3, 0)
-
 
 def test_plot_origin_rejects_explicit_none():
     with pytest.raises(ValueError):
         plot_origin({"left": None})
-
 
 def test_buildable_to_plot_coordinates():
     layout = {
@@ -49,7 +43,6 @@ def test_buildable_to_plot_coordinates():
     assert result["rooms"][1]["x"] == 28
     assert result["rooms"][1]["y"] == 17
 
-
 def test_plot_to_buildable_coordinates():
     layout = {
         "rooms": [
@@ -62,7 +55,6 @@ def test_plot_to_buildable_coordinates():
     assert result["rooms"][0]["x"] == 0
     assert result["rooms"][0]["y"] == 0
 
-
 def test_fractional_coordinates_are_preserved():
     layout = {
         "doors": [
@@ -74,7 +66,6 @@ def test_fractional_coordinates_are_preserved():
 
     assert result["doors"][0]["x"] == 15
     assert result["doors"][0]["y"] == 11.5
-
 
 def test_conversion_does_not_modify_original():
     layout = {
@@ -93,7 +84,6 @@ def test_conversion_does_not_modify_original():
 
     assert layout == original
 
-
 def test_round_trip_conversion():
     layout = {
         "rooms": [
@@ -105,7 +95,6 @@ def test_round_trip_conversion():
     result = to_buildable_coordinates(plot_layout, SETBACKS)
 
     assert result == layout
-
 
 def test_all_positioned_objects_are_converted():
     layout = {
@@ -136,7 +125,6 @@ def test_all_positioned_objects_are_converted():
 
     assert result["windows"][0]["x"] == 7.3
 
-
 def test_window_optional_y_is_converted_when_present():
     layout = {
         "windows": [
@@ -149,7 +137,6 @@ def test_window_optional_y_is_converted_when_present():
     assert result["windows"][0]["x"] == 7
     assert result["windows"][0]["y"] == 4
 
-
 def test_window_none_y_remains_none():
     layout = {
         "windows": [
@@ -160,7 +147,6 @@ def test_window_none_y_remains_none():
     result = to_plot_coordinates(layout, SETBACKS)
 
     assert result["windows"][0]["y"] is None
-
 
 def test_legacy_hallway_is_converted():
     layout = {
@@ -177,7 +163,6 @@ def test_legacy_hallway_is_converted():
 
     assert result["hallway"]["x"] == 15
     assert result["hallway"]["y"] == 4
-
 
 def test_dimensions_and_metadata_are_unchanged():
     layout = {
@@ -204,7 +189,6 @@ def test_dimensions_and_metadata_are_unchanged():
     assert room["score"] == 95
     assert room["custom_metadata"] == "test"
 
-
 def test_empty_lists_remain_empty():
     layout = {
         "rooms": [],
@@ -217,7 +201,6 @@ def test_empty_lists_remain_empty():
 
     assert result == layout
 
-
 def test_missing_lists_remain_missing():
     layout = {"rooms": []}
 
@@ -226,7 +209,6 @@ def test_missing_lists_remain_missing():
     assert "doors" not in result
     assert "windows" not in result
     assert "hallway_segments" not in result
-
 
 def test_raw_solver_rooms_dictionary_is_rejected():
     layout = {
@@ -238,7 +220,6 @@ def test_raw_solver_rooms_dictionary_is_rejected():
     with pytest.raises(ValueError, match="rooms.*list"):
         to_plot_coordinates(layout, SETBACKS)
 
-
 def test_missing_room_coordinate_is_rejected():
     layout = {
         "rooms": [
@@ -248,7 +229,6 @@ def test_missing_room_coordinate_is_rejected():
 
     with pytest.raises(ValueError, match="room\\[0\\].*y"):
         to_plot_coordinates(layout, SETBACKS)
-
 
 def test_boolean_coordinate_is_rejected():
     layout = {
@@ -263,7 +243,6 @@ def test_boolean_coordinate_is_rejected():
 def test_fractional_setback_is_rejected():
     with pytest.raises(ValueError, match="non-negative integer"):
         plot_origin({"left": 2.5})
-
 
 def test_negative_setback_is_rejected():
     with pytest.raises(ValueError, match="non-negative integer"):

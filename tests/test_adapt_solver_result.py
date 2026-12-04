@@ -1,4 +1,3 @@
-"""A broken solver result gives a clear ValueError from the adapter, never a crash in the checks."""
 import json
 
 import pytest
@@ -14,15 +13,12 @@ INPUT = {
     "rooms": [{"name": "living", "type": "living"}],
 }
 
-
 def result_with(**fields):
     room = {"x": 0, "y": 0, "width": 12, "height": 12}
     return {"status": "success", "rooms": {"living": room}, **fields}
 
-
 def result_with_room(room):
     return {"status": "success", "rooms": {"living": room}}
-
 
 GOOD_SEGMENT = {"id": "hallway_1", "x": 12, "y": 0, "w": 3, "h": 12}
 
@@ -42,14 +38,12 @@ BROKEN_RESULTS = [
     (result_with(hallway={"x": 12, "y": 0, "w": 3}), "hallway needs a whole number 'h'"),
 ]
 
-
 @pytest.mark.parametrize("result, expected", BROKEN_RESULTS)
 def test_broken_result_raises_a_clear_value_error(result, expected):
     with pytest.raises(ValueError, match=expected):
         adapt_solver_result(result)
     with pytest.raises(ValueError, match=expected):
         validate_solver_result(INPUT, result)
-
 
 @pytest.mark.parametrize("result, expected", BROKEN_RESULTS)
 def test_validate_file_reports_a_file_problem_for_the_same_results(tmp_path, capsys, result, expected):
@@ -59,24 +53,20 @@ def test_validate_file_reports_a_file_problem_for_the_same_results(tmp_path, cap
     assert main([str(input_path), str(layout_path)]) == EXIT_FILE_PROBLEM
     assert expected in capsys.readouterr().err
 
-
 def test_width_and_height_names_are_still_accepted():
     layout = adapt_solver_result(result_with())
     assert layout["rooms"] == [{"name": "living", "x": 0, "y": 0, "w": 12, "h": 12}]
-
 
 @pytest.mark.parametrize("no_hallway", [{"hallway_segments": []}, {"hallway": None}, {}])
 def test_every_no_hallway_form_is_still_accepted(no_hallway):
     layout = adapt_solver_result(result_with(**no_hallway))
     assert "hallway_segments" not in layout and "hallway" not in layout
 
-
 def test_good_segment_is_kept_with_its_extra_fields():
     segment = {**GOOD_SEGMENT, "area": 36}
     layout = adapt_solver_result(result_with(hallway_segments=[segment]))
     assert layout["hallway_segments"] == [segment]
-    assert layout["hallway"] == segment  # one segment: the legacy field is still filled in
-
+    assert layout["hallway"] == segment
 
 def test_good_legacy_hallway_is_kept():
     hallway = {"x": 12, "y": 0, "w": 3, "h": 12}

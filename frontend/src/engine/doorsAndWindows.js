@@ -54,6 +54,46 @@ export function findSharedWalls(nodeA, nodeB) {
   return null;
 }
 
+function hasDoorSwingConflict(x, y, orientation, width, existingDoors) {
+  const cx = orientation === "horizontal" ? x + width / 2 : x;
+  const cy = orientation === "vertical" ? y + width / 2 : y;
+
+  return existingDoors.some((d) => {
+    const dWidth = d.width || 3.0;
+    const dcx = d.orientation === "horizontal" ? d.x + dWidth / 2 : d.x;
+    const dcy = d.orientation === "vertical" ? d.y + dWidth / 2 : d.y;
+    const dist = Math.hypot(cx - dcx, cy - dcy);
+    return dist < 2.5;
+  });
+}
+
+function chooseDoorPosition(shared, doorWidth, existingDoors) {
+  const isVert = shared.type === "vertical";
+  const start = isVert ? shared.yStart : shared.xStart;
+  const end = isVert ? shared.yEnd : shared.xEnd;
+  const mid = start + (shared.length - doorWidth) / 2;
+
+  const candidates =
+    shared.length >= doorWidth + 2
+      ? [start + 1, mid, end - doorWidth - 1]
+      : [mid, start];
+
+  for (const pos of candidates) {
+    const x = isVert ? shared.x : Math.round(pos * 10) / 10;
+    const y = isVert ? Math.round(pos * 10) / 10 : shared.y;
+    if (!hasDoorSwingConflict(x, y, shared.type, doorWidth, existingDoors)) {
+      return { x, y, clearanceOk: shared.length >= doorWidth + 1 };
+    }
+  }
+
+  const fallbackPos = Math.round((shared.length >= doorWidth + 2 ? start + 1 : mid) * 10) / 10;
+  return {
+    x: isVert ? shared.x : fallbackPos,
+    y: isVert ? fallbackPos : shared.y,
+    clearanceOk: false,
+  };
+}
+
 export function placeDoors(
   rooms,
   hallwaySegments = [],
@@ -78,6 +118,21 @@ export function placeDoors(
   const reqMap = new Map();
   inputRoomRequests.forEach((req) => reqMap.set(req.name, req));
 
+  const addDoor = (id, between, shared, swingInto) => {
+    const pos = chooseDoorPosition(shared, doorWidth, doors);
+    doors.push({
+      id,
+      between,
+      orientation: shared.type,
+      x: pos.x,
+      y: pos.y,
+      width: doorWidth,
+      swingDir: "in",
+      swingInto,
+      clearanceOk: pos.clearanceOk,
+    });
+  };
+
   rooms.forEach((room) => {
     if (room === firstLiving && segments.length === 0) {
       return;
@@ -91,33 +146,8 @@ export function placeDoors(
       if (targetBed) {
         const shared = findSharedWalls(room, targetBed);
         if (shared) {
-          if (shared.type === "vertical") {
-            const doorY =
-              shared.length >= 5 ? shared.yStart + 1 : shared.yStart;
-            doors.push({
-              id: `door-${room.name}-${targetBed.name}`,
-              between: [room.name, targetBed.name],
-              orientation: "vertical",
-              x: shared.x,
-              y: Math.round(doorY * 10) / 10,
-              width: doorWidth,
-              swingDir: "in",
-            });
-            placed = true;
-          } else {
-            const doorX =
-              shared.length >= 5 ? shared.xStart + 1 : shared.xStart;
-            doors.push({
-              id: `door-${room.name}-${targetBed.name}`,
-              between: [room.name, targetBed.name],
-              orientation: "horizontal",
-              x: Math.round(doorX * 10) / 10,
-              y: shared.y,
-              width: doorWidth,
-              swingDir: "in",
-            });
-            placed = true;
-          }
+          addDoor(`door-${room.name}-${targetBed.name}`, [room.name, targetBed.name], shared, room.name);
+          placed = true;
         }
       }
       if (!placed) {
@@ -132,37 +162,8 @@ export function placeDoors(
     if (room.type === "kitchen" && firstLiving) {
       const sharedLiving = findSharedWalls(room, firstLiving);
       if (sharedLiving) {
-        if (sharedLiving.type === "vertical") {
-          const doorY =
-            sharedLiving.length >= 5
-              ? sharedLiving.yStart + 1
-              : sharedLiving.yStart;
-          doors.push({
-            id: `door-${room.name}-${firstLiving.name}`,
-            between: [room.name, firstLiving.name],
-            orientation: "vertical",
-            x: sharedLiving.x,
-            y: Math.round(doorY * 10) / 10,
-            width: doorWidth,
-            swingDir: "in",
-          });
-          placed = true;
-        } else {
-          const doorX =
-            sharedLiving.length >= 5
-              ? sharedLiving.xStart + 1
-              : sharedLiving.xStart;
-          doors.push({
-            id: `door-${room.name}-${firstLiving.name}`,
-            between: [room.name, firstLiving.name],
-            orientation: "horizontal",
-            x: Math.round(doorX * 10) / 10,
-            y: sharedLiving.y,
-            width: doorWidth,
-            swingDir: "in",
-          });
-          placed = true;
-        }
+        addDoor(`door-${room.name}-${firstLiving.name}`, [room.name, firstLiving.name], sharedLiving, room.name);
+        placed = true;
       }
     }
 
@@ -170,35 +171,9 @@ export function placeDoors(
       for (const seg of segments) {
         const shared = findSharedWalls(room, seg);
         if (shared) {
-          if (shared.type === "vertical") {
-            const doorY =
-              shared.length >= 5 ? shared.yStart + 1 : shared.yStart;
-            doors.push({
-              id: `door-${room.name}-${seg.id || "hallway"}`,
-              between: [room.name, seg.id || "hallway"],
-              orientation: "vertical",
-              x: shared.x,
-              y: Math.round(doorY * 10) / 10,
-              width: doorWidth,
-              swingDir: "in",
-            });
-            placed = true;
-            break;
-          } else {
-            const doorX =
-              shared.length >= 5 ? shared.xStart + 1 : shared.xStart;
-            doors.push({
-              id: `door-${room.name}-${seg.id || "hallway"}`,
-              between: [room.name, seg.id || "hallway"],
-              orientation: "horizontal",
-              x: Math.round(doorX * 10) / 10,
-              y: shared.y,
-              width: doorWidth,
-              swingDir: "in",
-            });
-            placed = true;
-            break;
-          }
+          addDoor(`door-${room.name}-${seg.id || "hallway"}`, [room.name, seg.id || "hallway"], shared, room.name);
+          placed = true;
+          break;
         }
       }
     }
@@ -208,35 +183,9 @@ export function placeDoors(
         if (liv.name !== room.name) {
           const shared = findSharedWalls(room, liv);
           if (shared) {
-            if (shared.type === "vertical") {
-              const doorY =
-                shared.length >= 5 ? shared.yStart + 1 : shared.yStart;
-              doors.push({
-                id: `door-${room.name}-${liv.name}`,
-                between: [room.name, liv.name],
-                orientation: "vertical",
-                x: shared.x,
-                y: Math.round(doorY * 10) / 10,
-                width: doorWidth,
-                swingDir: "in",
-              });
-              placed = true;
-              break;
-            } else {
-              const doorX =
-                shared.length >= 5 ? shared.xStart + 1 : shared.xStart;
-              doors.push({
-                id: `door-${room.name}-${liv.name}`,
-                between: [room.name, liv.name],
-                orientation: "horizontal",
-                x: Math.round(doorX * 10) / 10,
-                y: shared.y,
-                width: doorWidth,
-                swingDir: "in",
-              });
-              placed = true;
-              break;
-            }
+            addDoor(`door-${room.name}-${liv.name}`, [room.name, liv.name], shared, room.name);
+            placed = true;
+            break;
           }
         }
       }
@@ -264,6 +213,7 @@ export function placeDoors(
           y: shared.type === "vertical" ? shared.yStart : shared.y,
           width: doorWidth,
           swingDir: "open",
+          clearanceOk: true,
         });
       }
     }
@@ -292,6 +242,8 @@ export function placeDoors(
           y: 0,
           width: 3.5,
           swingDir: "in",
+          swingInto: candidate.id || candidate.name,
+          clearanceOk: true,
         };
       }
     } else if (entranceSide === "N") {
@@ -313,6 +265,8 @@ export function placeDoors(
           y: L,
           width: 3.5,
           swingDir: "in",
+          swingInto: candidate.id || candidate.name,
+          clearanceOk: true,
         };
       }
     } else if (entranceSide === "E") {
@@ -332,6 +286,8 @@ export function placeDoors(
           y: Math.round(doorY * 10) / 10,
           width: 3.5,
           swingDir: "in",
+          swingInto: candidate.id || candidate.name,
+          clearanceOk: true,
         };
       }
     } else if (entranceSide === "W") {
@@ -350,6 +306,8 @@ export function placeDoors(
           y: Math.round(doorY * 10) / 10,
           width: 3.5,
           swingDir: "in",
+          swingInto: candidate.id || candidate.name,
+          clearanceOk: true,
         };
       }
     }
@@ -362,10 +320,59 @@ export function placeDoors(
   return { doors, unconnectedRooms };
 }
 
+function getWindowRule(roomType) {
+  const type = (roomType || "").toLowerCase();
+  if (type === "living" || type === "dining") {
+    return { width: 4.0, maxWindows: 2, kind: "daylight" };
+  }
+  if (type === "bedroom" || type === "study") {
+    return { width: 3.5, maxWindows: 2, kind: "daylight" };
+  }
+  if (type === "kitchen") {
+    return { width: 3.0, maxWindows: 2, kind: "ventilation" };
+  }
+  if (type === "bathroom" || type === "utility" || type === "laundry") {
+    return { width: 2.0, maxWindows: 1, kind: "privacy-vent" };
+  }
+  if (type === "store" || type === "storage") {
+    return { width: 0, maxWindows: 0, kind: "none" };
+  }
+  return { width: 3.0, maxWindows: 1, kind: "daylight" };
+}
+
+function findNonOverlappingWindowPos(wallOrientation, fixedCoord, spanStart, spanEnd, winWidth, doors) {
+  if (spanEnd - spanStart < winWidth + 0.5) return null;
+
+  const center = spanStart + (spanEnd - spanStart - winWidth) / 2;
+  const leftOffset = spanStart + 1.0;
+  const rightOffset = spanEnd - winWidth - 1.0;
+  const candidates = [center, leftOffset, rightOffset].filter(
+    (p) => p >= spanStart + 0.25 && p + winWidth <= spanEnd - 0.25,
+  );
+
+  for (const pos of candidates) {
+    const conflictsWithDoor = doors.some((d) => {
+      if (d.orientation !== wallOrientation) return false;
+      const dFixed = wallOrientation === "horizontal" ? d.y : d.x;
+      if (Math.abs(dFixed - fixedCoord) > 0.2) return false;
+      const dStart = wallOrientation === "horizontal" ? d.x : d.y;
+      const dEnd = dStart + (d.width || 3.0);
+      return !(pos + winWidth + 0.5 <= dStart || pos >= dEnd + 0.5);
+    });
+
+    if (!conflictsWithDoor) {
+      return Math.round(pos * 10) / 10;
+    }
+  }
+
+  return null;
+}
+
 export function placeWindows(
   rooms,
   buildableBounds,
   coordinateSpace = "buildable",
+  doors = [],
 ) {
   const windows = [];
 
@@ -375,9 +382,10 @@ export function placeWindows(
   const south = coordinateSpace === "plot" ? buildableBounds.originY : 0;
   const north = south + buildableBounds.length;
 
-  const windowWidth = 3.5;
-
   rooms.forEach((room) => {
+    const rule = getWindowRule(room.type);
+    if (rule.maxWindows === 0 || rule.width <= 0) return;
+
     const touchesSouth = Math.abs(room.y - south) < 0.1;
     const touchesNorth = Math.abs(room.y + room.h - north) < 0.1;
     const touchesWest = Math.abs(room.x - left) < 0.1;
@@ -385,56 +393,72 @@ export function placeWindows(
 
     let windowCount = 0;
 
-    if (touchesSouth && windowCount < 2) {
-      windows.push({
-        id: `win-${room.name}-S`,
-        room: room.name,
-        wall: "S",
-        orientation: "horizontal",
-        x: Math.round((room.x + (room.w - windowWidth) / 2) * 10) / 10,
-        y: south,
-        width: windowWidth,
-      });
-      windowCount++;
+    if (touchesSouth && windowCount < rule.maxWindows) {
+      const wx = findNonOverlappingWindowPos("horizontal", south, room.x, room.x + room.w, rule.width, doors);
+      if (wx !== null) {
+        windows.push({
+          id: `win-${room.name}-S`,
+          room: room.name,
+          wall: "S",
+          orientation: "horizontal",
+          x: wx,
+          y: south,
+          width: rule.width,
+          kind: rule.kind,
+        });
+        windowCount++;
+      }
     }
 
-    if (touchesNorth && windowCount < 2) {
-      windows.push({
-        id: `win-${room.name}-N`,
-        room: room.name,
-        wall: "N",
-        orientation: "horizontal",
-        x: Math.round((room.x + (room.w - windowWidth) / 2) * 10) / 10,
-        y: north,
-        width: windowWidth,
-      });
-      windowCount++;
+    if (touchesNorth && windowCount < rule.maxWindows) {
+      const wx = findNonOverlappingWindowPos("horizontal", north, room.x, room.x + room.w, rule.width, doors);
+      if (wx !== null) {
+        windows.push({
+          id: `win-${room.name}-N`,
+          room: room.name,
+          wall: "N",
+          orientation: "horizontal",
+          x: wx,
+          y: north,
+          width: rule.width,
+          kind: rule.kind,
+        });
+        windowCount++;
+      }
     }
 
-    if (touchesWest && windowCount < 2) {
-      windows.push({
-        id: `win-${room.name}-W`,
-        room: room.name,
-        wall: "W",
-        orientation: "vertical",
-        x: left,
-        y: Math.round((room.y + (room.h - windowWidth) / 2) * 10) / 10,
-        width: windowWidth,
-      });
-      windowCount++;
+    if (touchesWest && windowCount < rule.maxWindows) {
+      const wy = findNonOverlappingWindowPos("vertical", left, room.y, room.y + room.h, rule.width, doors);
+      if (wy !== null) {
+        windows.push({
+          id: `win-${room.name}-W`,
+          room: room.name,
+          wall: "W",
+          orientation: "vertical",
+          x: left,
+          y: wy,
+          width: rule.width,
+          kind: rule.kind,
+        });
+        windowCount++;
+      }
     }
 
-    if (touchesEast && windowCount < 2) {
-      windows.push({
-        id: `win-${room.name}-E`,
-        room: room.name,
-        wall: "E",
-        orientation: "vertical",
-        x: right,
-        y: Math.round((room.y + (room.h - windowWidth) / 2) * 10) / 10,
-        width: windowWidth,
-      });
-      windowCount++;
+    if (touchesEast && windowCount < rule.maxWindows) {
+      const wy = findNonOverlappingWindowPos("vertical", right, room.y, room.y + room.h, rule.width, doors);
+      if (wy !== null) {
+        windows.push({
+          id: `win-${room.name}-E`,
+          room: room.name,
+          wall: "E",
+          orientation: "vertical",
+          x: right,
+          y: wy,
+          width: rule.width,
+          kind: rule.kind,
+        });
+        windowCount++;
+      }
     }
   });
 

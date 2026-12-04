@@ -1,19 +1,3 @@
-"""
-floorplan/runner.py
-Core pipeline orchestrator executing area pre-checks, CP-SAT solving, and P4 checking.
-Owner: P3 (Input and Glue)
-
-Public API (unchanged for api.py / P5):
-    check_feasibility(input) -> Optional[ErrorResponse]
-    execute_pipeline(input, solver_func, checker_func, errors_only_func) -> FloorPlanOutput | ErrorResponse
-    split_checker_problems(results) -> (errors, warnings)
-Added:
-    execute_engine_request(input, engine_func) -> FloorPlanOutput | ErrorResponse
-    process_p1_result(raw, input) -> Layout | ErrorResponse
-    run_with_timeout(func, timeout_s, **kwargs)
-
-Neither execute_* function ever raises: every failure becomes an ErrorResponse.
-"""
 
 import inspect
 import json
@@ -84,26 +68,18 @@ log = logging.getLogger(__name__)
 
 Result = Union[FloorPlanOutput, ErrorResponse]
 
-# ErrorResponse.status only accepts these values.
 _ERROR_STATUSES = {"error", "infeasible", "unknown", "invalid", "conflict", "timeout"}
 _ENGINE_FAILURE_STATUSES = {"error", "infeasible", "invalid", "conflict", "timeout", "unknown"}
 
-
-# ---------------------------------------------------------------------------
-# Small helpers
-# ---------------------------------------------------------------------------
 def _error_status(raw_status: Any) -> str:
     s = str(raw_status or "error").lower()
     return s if s in _ERROR_STATUSES else "error"
 
-
 def _jsonable(obj: Any) -> Any:
-    """Make teammate data safe to put in an HTTP response (sets, objects, numpy -> str)."""
     try:
         return json.loads(json.dumps(obj, default=str))
     except (TypeError, ValueError):
         return str(obj)
-
 
 def _validation_details(exc: ValidationError) -> List[Dict[str, Any]]:
     return [
@@ -111,10 +87,8 @@ def _validation_details(exc: ValidationError) -> List[Dict[str, Any]]:
         for e in exc.errors()
     ]
 
-
 def _hard_timeout_seconds() -> float:
     return float(SOLVER_TIME_LIMIT_SECONDS + SOLVER_TIMEOUT_GRACE_SECONDS)
-
 
 def _timeout_error(timeout_s: float) -> ErrorResponse:
     return ErrorResponse(
@@ -125,24 +99,16 @@ def _timeout_error(timeout_s: float) -> ErrorResponse:
         details={"timeout_seconds": timeout_s, "solver_time_limit": SOLVER_TIME_LIMIT_SECONDS},
     )
 
-
 class SolverTimeout(Exception):
     pass
 
-
 def run_with_timeout(func: Callable, timeout_s: float, *args: Any, **kwargs: Any) -> Any:
-    """Run func in a daemon thread; raise SolverTimeout if it overruns.
-
-    CP-SAT releases the GIL, so the API stays responsive while it works. A thread
-    cannot be killed, so a runaway solve keeps its CPU until it ends on its own;
-    the request, however, is answered on time.
-    """
     box: Dict[str, Any] = {}
 
     def target() -> None:
         try:
             box["result"] = func(*args, **kwargs)
-        except BaseException as exc:  # noqa: BLE001 - re-raised in caller's thread
+        except BaseException as exc:
             box["error"] = exc
 
     worker = threading.Thread(target=target, name="floorplan-solver", daemon=True)
@@ -153,7 +119,6 @@ def run_with_timeout(func: Callable, timeout_s: float, *args: Any, **kwargs: Any
     if "error" in box:
         raise box["error"]
     return box.get("result")
-
 
 def _ensure_input(input_data: Any) -> Union[FloorPlanInput, ErrorResponse]:
     if isinstance(input_data, FloorPlanInput):
@@ -172,7 +137,6 @@ def _convert_output_to_plot(
     result: Result,
     input_data: FloorPlanInput,
 ) -> Result:
-    """Convert successful buildable-coordinate output to plot coordinates."""
 
     if isinstance(result, ErrorResponse):
         return result
@@ -211,17 +175,12 @@ def _convert_output_to_plot(
             details={"error": str(exc)},
         )
 
-# ---------------------------------------------------------------------------
-# P4 checker output handling
-# ---------------------------------------------------------------------------
 def _issue_message(prob: Any) -> str:
     if isinstance(prob, dict):
         return str(prob.get("message") or prob.get("code") or prob)
     return str(prob)
 
-
 def _issue_list(checker_results: Any) -> List[Any]:
-    """Flatten whatever the checker returned into one list of issues."""
     if not checker_results:
         return []
     if isinstance(checker_results, dict):
@@ -236,13 +195,7 @@ def _issue_list(checker_results: Any) -> List[Any]:
         return list(checker_results)
     return [checker_results]
 
-
 def split_checker_problems(checker_results: Any) -> Tuple[List[str], List[str]]:
-    """Separates hard checker errors from informational/soft warnings extracting clean messages.
-
-    Severity "error"/"critical"/"fatal"/"hard" (or none given) -> error.
-    Anything else ("warning", "info", "soft") -> warning.
-    """
     errors: List[str] = []
     warnings: List[str] = []
     for prob in _issue_list(checker_results):
@@ -253,14 +206,12 @@ def split_checker_problems(checker_results: Any) -> Tuple[List[str], List[str]]:
             errors.append(str(prob))
     return errors, warnings
 
-
 def run_checker(
     checker_func: Callable,
     errors_only_func: Optional[Callable],
     payload: Dict[str, Any],
     layout_obj: Layout,
 ) -> Optional[ErrorResponse]:
-    """Run P4. Returns ErrorResponse on hard errors or crash; otherwise appends warnings to the layout."""
     layout_dict = {
         "rooms": [r.model_dump() for r in layout_obj.rooms],
         "hallway_segments": [h.model_dump() for h in layout_obj.hallway_segments],
@@ -274,7 +225,7 @@ def run_checker(
             warnings = [_issue_message(p) for p in _issue_list(raw_issues) if p not in hard]
         else:
             hard_errors, warnings = split_checker_problems(raw_issues)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.exception("P4 checker crashed")
         return ErrorResponse(
             error_code="CHECKER_CRASHED",
@@ -289,7 +240,6 @@ def run_checker(
             details={
                 "errors": hard_errors,
                 "warnings": warnings,
-                # So P5 can still draw the failed plan and highlight the problems.
                 "layout": layout_obj.model_dump(),
             },
         )
@@ -298,17 +248,12 @@ def run_checker(
         layout_obj.messages.append(f"Warning: {w}")
     return None
 
-
-# ---------------------------------------------------------------------------
-# Feasibility
-# ---------------------------------------------------------------------------
 def _buildable(input_data: FloorPlanInput) -> Tuple[int, int]:
     plot_w, plot_h = input_data.plot
     return (
         plot_w - input_data.setbacks.left - input_data.setbacks.right,
         plot_h - input_data.setbacks.front - input_data.setbacks.back,
     )
-
 
 def _room_min_dims(room: Any, pin_lookup: Dict[str, Any]) -> Tuple[int, int]:
     min_w, min_h = ROOM_SIZE_TABLE[resolve_room_type(room.type)]["min"]
@@ -318,13 +263,7 @@ def _room_min_dims(room: Any, pin_lookup: Dict[str, Any]) -> Tuple[int, int]:
         min_h = pin.height or min_h
     return min_w, min_h
 
-
 def check_feasibility(input_data: FloorPlanInput) -> Optional[ErrorResponse]:
-    """Pre-check: every room fits the buildable area, and total area fits with circulation.
-
-    Circulation = max(15% of room area, one minimum hallway of 3 x 12 ft).
-    Pinned sizes are used instead of table minimums.
-    """
     buildable_w, buildable_h = _buildable(input_data)
     usable_area = buildable_w * buildable_h
     pin_lookup = {p.room: p for p in input_data.pins}
@@ -364,12 +303,7 @@ def check_feasibility(input_data: FloorPlanInput) -> Optional[ErrorResponse]:
         )
     return None
 
-
-# ---------------------------------------------------------------------------
-# P1 boundary
-# ---------------------------------------------------------------------------
 def build_solver_kwargs(input_data: FloorPlanInput, solver_func: Callable) -> Dict[str, Any]:
-    """Keyword arguments for geometry.solve_layout, filtered to what it accepts."""
     payload = input_data.model_dump(exclude_none=True)
     plot_w, plot_h = input_data.plot
     kwargs: Dict[str, Any] = {
@@ -381,20 +315,17 @@ def build_solver_kwargs(input_data: FloorPlanInput, solver_func: Callable) -> Di
         "layout_input": payload,
         "time_limit_seconds": SOLVER_TIME_LIMIT_SECONDS,
         "max_hallway_segments": SOLVER_MAX_HALLWAY_SEGMENTS,
-        # geometry.solve_layout prints CP-SAT stats on every solve unless told not to.
         "verbose": False,
     }
     try:
         params = inspect.signature(solver_func).parameters
     except (TypeError, ValueError):
-        return kwargs  # builtin / C function: pass everything
+        return kwargs
     if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
         return kwargs
     return {k: v for k, v in kwargs.items() if k in params}
 
-
 def process_p1_result(raw_result: Any, input_data: FloorPlanInput) -> Union[Layout, ErrorResponse]:
-    """Validate P1's dict and build a Layout (room types restored from the input)."""
     if not isinstance(raw_result, dict):
         return ErrorResponse(
             error_code="INVALID_SOLVER_RESULT",
@@ -407,7 +338,6 @@ def process_p1_result(raw_result: Any, input_data: FloorPlanInput) -> Union[Layo
         return ErrorResponse(
             status="timeout" if status == "unknown" else _error_status(status),
             error_code="INFEASIBLE_GEOMETRY" if status == "infeasible"
-            # geometry.solve_layout reports its time limit as "unknown"
             else "SOLVER_TIMEOUT" if status in ("timeout", "unknown") else "SOLVER_FAILED",
             message=raw_result.get("message", "The solver could not generate a valid layout."),
             details={"solver_status": status},
@@ -480,10 +410,6 @@ def process_p1_result(raw_result: Any, input_data: FloorPlanInput) -> Union[Layo
             details={"error": str(e)},
         )
 
-
-# ---------------------------------------------------------------------------
-# Pipelines
-# ---------------------------------------------------------------------------
 def execute_pipeline(
     input_data: FloorPlanInput,
     solver_func: Optional[Callable] = None,
@@ -491,14 +417,12 @@ def execute_pipeline(
     errors_only_func: Optional[Callable] = None,
     hard_timeout_seconds: Optional[float] = None,
 ) -> Result:
-    """Full execution pipeline: Feasibility -> P1 Solver (time-boxed) -> P4 Validator -> Output."""
     try:
         validated = _ensure_input(input_data)
         if isinstance(validated, ErrorResponse):
             return validated
         input_data = validated
 
-        # 1. Feasibility pre-check
         feasibility_err = check_feasibility(input_data)
         if feasibility_err:
             return feasibility_err
@@ -509,25 +433,22 @@ def execute_pipeline(
                 message="No solver implementation found in environment.",
             )
 
-        # 2. P1 solve, with a hard time box
         timeout_s = hard_timeout_seconds or _hard_timeout_seconds()
         try:
             raw_result = run_with_timeout(solver_func, timeout_s, **build_solver_kwargs(input_data, solver_func))
         except SolverTimeout:
             return _timeout_error(timeout_s)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.exception("P1 solver raised")
             return ErrorResponse(
                 error_code="SOLVER_EXCEPTION",
                 message=f"CP-SAT solver raised an unhandled exception: {e}",
             )
 
-        # 3. Standardize placed rooms & hallways
         layout_obj = process_p1_result(raw_result, input_data)
         if isinstance(layout_obj, ErrorResponse):
             return layout_obj
 
-        # 4. Independent P4 validation
         if checker_func:
             check_err = run_checker(checker_func, errors_only_func,
                                     input_data.model_dump(exclude_none=True), layout_obj)
@@ -538,17 +459,11 @@ def execute_pipeline(
 
         return _convert_output_to_plot(result, input_data)
 
-    except Exception as e:  # noqa: BLE001 - API must never return a bare 500
+    except Exception as e:
         log.exception("Unexpected pipeline failure")
         return ErrorResponse(error_code="INTERNAL_ERROR", message=f"{type(e).__name__}: {e}")
 
-
 def _engine_result(raw_res: Any) -> Result:
-    """Turn engine.solve_request / edit_layout output into FloorPlanOutput or ErrorResponse.
-
-    Engine statuses: valid -> success; infeasible / conflict / invalid / timeout -> error.
-    Failure extras (conflict_rooms, nearest, messages) stay in ErrorResponse.details.
-    """
     if not isinstance(raw_res, dict):
         return ErrorResponse(
             error_code="INVALID_ENGINE_RESULT",
@@ -582,30 +497,22 @@ def _engine_result(raw_res: Any) -> Result:
             details={"errors": _validation_details(exc)},
         )
 
-
 def _run_engine(func: Callable, timeout_s: Optional[float], *args: Any, **kwargs: Any) -> Result:
     timeout_s = timeout_s or float(ENGINE_HARD_TIMEOUT_SECONDS)
     try:
         raw_res = run_with_timeout(func, timeout_s, *args, **kwargs)
     except SolverTimeout:
         return _timeout_error(timeout_s)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.exception("Engine raised")
         return ErrorResponse(error_code="ENGINE_EXCEPTION", message=f"Layout engine raised: {e}")
     return _engine_result(raw_res)
-
 
 def execute_engine_request(
     input_data: FloorPlanInput,
     engine_func: Callable,
     hard_timeout_seconds: Optional[float] = None,
 ) -> Result:
-    """Run engine.solve_request(inp). Never raises.
-
-    No P3 feasibility pre-check here: the engine runs its own (check_area) and, by team
-    decision, may return a no-hallway layout for small plots that P3's hallway minimum
-    would wrongly reject.
-    """
     try:
         validated = _ensure_input(input_data)
         if isinstance(validated, ErrorResponse):
@@ -617,21 +524,15 @@ def execute_engine_request(
         )
         return _convert_output_to_plot(result, validated)
     
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.exception("Unexpected engine pipeline failure")
         return ErrorResponse(error_code="INTERNAL_ERROR", message=f"{type(e).__name__}: {e}")
-
 
 def execute_engine_edit(
     request: Union[EditLayoutRequest, Dict[str, Any]],
     edit_func: Callable,
     hard_timeout_seconds: Optional[float] = None,
 ) -> Result:
-    """Run engine.edit_layout(inp, layout, edits, lock). Never raises.
-
-    On success the output carries the updated "input" (edits turned into pins).
-    On failure, details hold the engine's "nearest" sizes that would work.
-    """
     try:
         if not isinstance(request, EditLayoutRequest):
             try:
@@ -640,8 +541,6 @@ def execute_engine_edit(
                 return ErrorResponse(status="invalid", error_code="INVALID_INPUT",
                                      message="Edit request failed validation.",
                                      details={"errors": _validation_details(exc)})
-        # Frontend sends plot coordinates.
-        # Convert them back to buildable coordinates before editing.
         layout = to_buildable_coordinates(
             request.layout.model_dump(),
             request.input.setbacks.model_dump(),
@@ -659,8 +558,7 @@ def execute_engine_edit(
             lock=list(request.lock) or None,
         )
 
-        # Convert the successful edited layout back to plot coordinates.
         return _convert_output_to_plot(result, request.input)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.exception("Unexpected engine edit failure")
         return ErrorResponse(error_code="INTERNAL_ERROR", message=f"{type(e).__name__}: {e}")

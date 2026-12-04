@@ -1,8 +1,3 @@
-"""
-floorplan/schema.py
-Data contracts for Input and Output JSON schemas using Pydantic.
-Owner: P3 (Input and Glue)
-"""
 
 import re
 from typing import List, Optional, Tuple, Literal, Dict, Any, Union
@@ -21,13 +16,11 @@ except ModuleNotFoundError:
         resolve_room_type,
     )
 
-
 class Setbacks(BaseModel):
     front: int = Field(default=0, ge=0, description="Front setback in feet")
     back: int = Field(default=0, ge=0, description="Back setback in feet")
     left: int = Field(default=0, ge=0, description="Left setback in feet")
     right: int = Field(default=0, ge=0, description="Right setback in feet")
-
 
 class RoomInput(BaseModel):
     name: str = Field(..., min_length=1, description="Unique room identifier")
@@ -42,13 +35,11 @@ class RoomInput(BaseModel):
     @field_validator("name", "attached_to", mode="before")
     @classmethod
     def strip_names(cls, v: Any) -> Any:
-        # " Kitchen" and "Kitchen" must be the same room everywhere (lookups, pins, P1 keys).
         if isinstance(v, str):
             v = v.strip()
             if not v:
                 raise ValueError("Room name cannot be blank.")
         return v
-
 
 class Pin(BaseModel):
     room: str = Field(..., description="Target room name to constrain")
@@ -60,7 +51,6 @@ class Pin(BaseModel):
     @classmethod
     def strip_room(cls, v: Any) -> Any:
         return v.strip() if isinstance(v, str) else v
-
 
 class FloorPlanInput(BaseModel):
     plot: Tuple[int, int] = Field(..., description="Plot dimensions (width, height) in whole feet")
@@ -88,7 +78,6 @@ class FloorPlanInput(BaseModel):
         if buildable_w <= 0 or buildable_h <= 0:
             raise ValueError("Setbacks eliminate or exceed the usable buildable area.")
 
-        # Require explicit 'living' room for P1's entrance anchor
         if not any(r.type == "living" for r in self.rooms):
             raise ValueError("Layout must contain at least one room with type 'living'.")
 
@@ -101,7 +90,6 @@ class FloorPlanInput(BaseModel):
                 raise ValueError(f"Duplicate room name: '{r.name}'. All room names must be unique.")
             names_seen.add(clean_name)
 
-            # Match checker reserved pattern: "hallway" or "hallway_<number>" (case-insensitive)
             if re.match(r"^hallway(_\d+)?$", clean_name, re.IGNORECASE):
                 raise ValueError(f"Room name '{r.name}' is reserved for circulation corridors.")
 
@@ -140,7 +128,6 @@ class FloorPlanInput(BaseModel):
 
         return self
 
-
 class PlacedRoom(BaseModel):
     name: str
     type: str
@@ -149,7 +136,6 @@ class PlacedRoom(BaseModel):
     w: int = Field(..., gt=0)
     h: int = Field(..., gt=0)
 
-
 class HallwaySegment(BaseModel):
     id: str = "hallway_1"
     x: Union[int, float] = Field(..., ge=0)
@@ -157,42 +143,35 @@ class HallwaySegment(BaseModel):
     w: int = Field(..., gt=0)
     h: int = Field(..., gt=0)
 
-
 class Door(BaseModel):
     between: List[str] = Field(..., min_length=2, max_length=2)
     x: Union[int, float]
     y: Union[int, float]
 
-
 class Window(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     room: str
     wall: Literal["N", "S", "E", "W"]
     x: Union[int, float]
     y: Optional[Union[int, float]] = None
 
-
 class Layout(BaseModel):
-    # extra="allow": P2's engine adds archetype / penalties / coverage_percent per layout,
-    # and P5 can show them. Without this they were silently dropped.
     model_config = ConfigDict(extra="allow")
 
-    score: float = 0  # P1/P2 may return fractional scores; int rejected e.g. 87.5
+    score: float = 0
     rooms: List[PlacedRoom]
     hallway_segments: List[HallwaySegment] = Field(default_factory=list)
     doors: List[Door] = Field(default_factory=list)
     windows: List[Window] = Field(default_factory=list)
     messages: List[str] = Field(default_factory=list)
 
-
 class FloorPlanOutput(BaseModel):
     layouts: List[Layout]
     coordinate_system: Literal["plot"] = "plot"
 
-    # Run-level notes from the engine, e.g. "Dropped a layout the checker rejected: ...".
     messages: List[str] = Field(default_factory=list)
 
-    # After /edit-layout: the updated input (with the edit turned into pins). P5 sends this
-    # back as the "input" of the next edit so pins accumulate.
     input: Optional[Dict[str, Any]] = None
     
 
@@ -203,7 +182,6 @@ class ErrorResponse(BaseModel):
     details: Dict[str, Any] = Field(default_factory=dict)
 
 class EditLayoutRequest(BaseModel):
-    """Body for POST /edit-layout, mapped onto engine.edit_layout(inp, layout, edits, lock)."""
     model_config = ConfigDict(extra="forbid")
 
     input: FloorPlanInput

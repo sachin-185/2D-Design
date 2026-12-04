@@ -613,10 +613,10 @@ export function solveFloorplan(input) {
       buildable,
       input.rooms,
     );
-    const windows = placeWindows(layout.rooms, buildable);
+    const windows = placeWindows(layout.rooms, buildable, "buildable", doors);
     const score = scoreLayout(layout, input);
 
-    const problems = checkLayout(layout, input, doors);
+    const problems = checkLayout({ ...layout, windows }, input, doors);
 
     unconnectedRooms.forEach((u) => {
       problems.push({

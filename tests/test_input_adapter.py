@@ -6,16 +6,12 @@ from floorplan.input_adapter import (
     build_solver_arguments,
 )
 
-
-# Temporary test fixture only.
-# These values are not confirmed production configuration.
 TEST_ROOM_SIZE_TABLE = {
     "living": ([12, 12], [20, 20]),
     "kitchen": ([8, 8], [12, 12]),
     "bedroom": ([10, 10], [16, 16]),
     "bathroom": ([5, 7], [8, 10]),
 }
-
 
 @pytest.fixture
 def sample_input():
@@ -51,7 +47,6 @@ def sample_input():
         ],
     }
 
-
 def test_build_room_specs(sample_input):
     specs = build_room_specs(
         sample_input,
@@ -66,7 +61,6 @@ def test_build_room_specs(sample_input):
     assert specs["bedroom1"]["min_height"] == 10
     assert specs["bedroom1"]["max_height"] == 16
 
-
 def test_custom_dimensions_override_table(sample_input):
     sample_input["rooms"][0]["min"] = [14, 13]
     sample_input["rooms"][0]["max"] = [18, 19]
@@ -80,7 +74,6 @@ def test_custom_dimensions_override_table(sample_input):
     assert specs["living"]["min_height"] == 13
     assert specs["living"]["max_width"] == 18
     assert specs["living"]["max_height"] == 19
-
 
 def test_build_solver_arguments(sample_input):
     args = build_solver_arguments(
@@ -101,7 +94,6 @@ def test_build_solver_arguments(sample_input):
 
     assert len(args["layout_input"]["rooms"]) == 4
 
-
 def test_missing_setbacks_default_to_zero(sample_input):
     sample_input.pop("setbacks")
 
@@ -117,7 +109,6 @@ def test_missing_setbacks_default_to_zero(sample_input):
         "back": 0,
     }
 
-
 def test_unknown_room_type_raises_error(sample_input):
     sample_input["rooms"][0]["type"] = "unknown"
 
@@ -126,7 +117,6 @@ def test_unknown_room_type_raises_error(sample_input):
             sample_input,
             TEST_ROOM_SIZE_TABLE
         )
-
 
 def test_invalid_dimension_bounds_raise_error(sample_input):
     sample_input["rooms"][0]["min"] = [21, 12]
@@ -138,9 +128,7 @@ def test_invalid_dimension_bounds_raise_error(sample_input):
             TEST_ROOM_SIZE_TABLE
         )
 
-
 def test_attached_to_is_preserved_in_solver_arguments(sample_input):
-    # Attach the bathroom to bedroom1.
     sample_input["rooms"][3]["attached_to"] = "bedroom1"
 
     args = build_solver_arguments(

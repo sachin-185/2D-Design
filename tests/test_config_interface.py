@@ -1,8 +1,3 @@
-"""Frozen public interface of floorplan/config.py.
-
-P1, P2 (engine.py) and P4 import these names. Removing or renaming any of them
-breaks a teammate's module, so this test fails first. Adding new names is fine.
-"""
 import inspect
 
 from floorplan import config
@@ -28,19 +23,16 @@ REQUIRED_FUNCTIONS = {
     "get_p1_room_specs": ["rooms", "pins"],
 }
 
-
 def test_constants_present_with_agreed_values():
     for name, value in REQUIRED_CONSTANTS.items():
         assert hasattr(config, name), f"config.{name} was removed"
         assert getattr(config, name) == value, f"config.{name} changed"
-
 
 def test_functions_present_with_same_parameters():
     for name, params in REQUIRED_FUNCTIONS.items():
         fn = getattr(config, name, None)
         assert callable(fn), f"config.{name} was removed"
         assert list(inspect.signature(fn).parameters) == params, f"config.{name} signature changed"
-
 
 def test_get_room_bounds_shape():
     assert config.get_room_bounds("dining") == {
@@ -50,30 +42,22 @@ def test_get_room_bounds_shape():
         "min_width": 5, "min_height": 7, "max_width": 8, "max_height": 10,
     }
 
-
 def test_engine_style_import():
-    # Exactly what P2's engine.py does.
-    from floorplan.config import MAX_LAYOUT_ALTERNATIVES, get_room_bounds  # noqa: F401
-
+    from floorplan.config import MAX_LAYOUT_ALTERNATIVES, get_room_bounds
 
 def test_room_size_table_shape_used_by_engine():
-    # engine.preferred_sizes reads ["preferred"]; get_room_bounds reads ["min"] / ["max"].
     for room_type in ("living", "kitchen", "bedroom", "bathroom"):
         entry = config.ROOM_SIZE_TABLE[room_type]
         assert {"min", "preferred", "max"} <= set(entry)
         assert all(len(entry[k]) == 2 for k in ("min", "preferred", "max"))
 
-
 def test_engine_full_config_import():
-    # The exact import block at the top of P2's engine.py.
-    from floorplan.config import (  # noqa: F401
+    from floorplan.config import (
         CIRCULATION_FACTOR, MAX_LAYOUT_ALTERNATIVES, ROOM_SIZE_TABLE,
         SOLVER_TIME_LIMIT_SECONDS, get_room_bounds, resolve_room_type,
     )
 
-
 def test_engine_build_output_call():
-    # engine.build_output does FloorPlanOutput(layouts=layouts).model_dump() with these values.
     from floorplan.schema import FloorPlanOutput
     out = FloorPlanOutput(layouts=[{
         "score": 88.4,

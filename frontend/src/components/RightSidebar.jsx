@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Pin, 
-  Unlock, 
-  CheckCircle2, 
-  AlertTriangle, 
-  DollarSign, 
-  Layers, 
+import {
+  Pin,
+  Unlock,
+  CheckCircle2,
+  AlertTriangle,
+  DollarSign,
+  Layers,
   Maximize2,
   Table,
   ShieldCheck,

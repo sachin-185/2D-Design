@@ -2,12 +2,10 @@
 from floorplan.geometry import solve_layout
 from validate_all import validate_solver_result
 
-
 def report_occupied_area(result):
     rooms = result["rooms"]
     hallway_segments = result.get("hallway_segments", [])
 
-    # Backward compatibility with the old single-hallway format
     if not hallway_segments and result.get("hallway"):
         hallway_segments = [result["hallway"]]
 
@@ -39,7 +37,6 @@ def report_occupied_area(result):
     print(f"Unused area: {unused_area} sq ft")
     print(f"Coverage: {occupied_area / buildable_area * 100:.2f}%")
 
-# 1. Define room dimensions
 room_specs = {
     "living": {
         "min_width": 12,
@@ -67,8 +64,6 @@ room_specs = {
     }
 }
 
-
-# 2. Define the input metadata
 layout_input = {
     "plot": [30, 24],
     "setbacks": {
@@ -87,8 +82,6 @@ layout_input = {
     ]
 }
 
-
-# 3. Generate the layout
 result = solve_layout(
     plot_width=30,
     plot_height=24,
@@ -103,7 +96,6 @@ result = solve_layout(
 if result["status"] == "success":
     report_occupied_area(result)
 
-# 4. Display and validate the result
 print("\nSOLVER RESULT:")
 print(result)
 

@@ -1,7 +1,6 @@
 
 from floorplan.connections import required_pairs, HALLWAY
 
-
 def test_attached_bathroom_connects_to_bedroom():
     inp = {
         "rooms": [
@@ -22,7 +21,6 @@ def test_attached_bathroom_connects_to_bedroom():
         ("bath_1", "bedroom_1"),
         ("common_bath", HALLWAY),
     ]
-
 
 def test_two_attached_bathrooms_to_same_bedroom():
     inp = {

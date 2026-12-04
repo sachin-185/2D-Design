@@ -195,7 +195,6 @@ export const FURNITURE_CATALOG = [
   },
 ];
 
-
 export function generateAutoFurniture(rooms = []) {
   const items = [];
   let idCounter = 1;
@@ -474,4 +473,3 @@ export function generateAutoFurniture(rooms = []) {
 
   return items;
 }
-

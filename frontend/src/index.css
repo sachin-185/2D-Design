@@ -1178,7 +1178,6 @@ body, html {
   color: var(--text-muted);
 }
 
-/* Shown over the canvas when the inputs no longer match the plan on screen, or while solving. */
 .cad-stale-banner {
   position: absolute;
   top: 14px;
